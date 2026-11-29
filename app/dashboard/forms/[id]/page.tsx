@@ -889,6 +889,22 @@ export default function FormSubmitPage() {
             </div>
             <h1 className="text-3xl font-extrabold text-gradient tracking-tight mb-2">{form?.title}</h1>
             {form?.description?.trim() && <p className="text-gray-400">{form.description}</p>}
+            {(form?.settings?.reference_document_url) && (
+              <a
+                href={form.settings.reference_document_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-indigo-800 hover:bg-indigo-100 transition"
+              >
+                <span className="min-w-0">
+                  <span className="block text-xs font-semibold uppercase tracking-wide text-indigo-500">Reference</span>
+                  <span className="block truncate font-semibold">{form.settings.reference_document_name || 'Open document'}</span>
+                </span>
+                <span className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold">
+                  Open <ExternalLink className="w-4 h-4" />
+                </span>
+              </a>
+            )}
             {formPages.length > 1 && (
               <div className="mt-3">
                 <p className="text-sm text-indigo-600 font-semibold">
