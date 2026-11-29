@@ -17,6 +17,7 @@ import toast from 'react-hot-toast';
 import { EVENT_REGISTRATION_ELIGIBLE_STATUSES } from '@/lib/event-registration';
 import { defaultEventFeedbackFields, EVENT_FEEDBACK_FORM_TYPE, toPortalFormFields } from '@/lib/event-feedback-form';
 import { publicFormUrl } from '@/lib/form-public-access';
+import { FORM_BANNER_HEIGHT, FORM_BANNER_WIDTH, resizeFormBanner } from '@/lib/form-banner';
 import { notifyEC } from '@/lib/portal-notify-helpers';
 import DashboardAtmosphere from '@/components/react-bits/DashboardAtmosphere';
 import GradientText from '@/components/react-bits/GradientText';
@@ -337,9 +338,15 @@ export default function CreateFormPage() {
   async function handleBannerUpload(file: File) {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
-    const ext = file.name.split('.').pop();
-    const path = `form-banners/${user.id}/${Date.now()}.${ext}`;
-    const { error } = await supabase.storage.from('documents').upload(path, file);
+    let banner: Blob;
+    try {
+      banner = await resizeFormBanner(file);
+    } catch {
+      toast.error('Could not resize that image to 1600×480');
+      return;
+    }
+    const path = `form-banners/${user.id}/${Date.now()}.jpg`;
+    const { error } = await supabase.storage.from('documents').upload(path, banner, { contentType: 'image/jpeg' });
     if (error) { toast.error('Failed to upload banner'); return; }
     const { data } = supabase.storage.from('documents').getPublicUrl(path);
     setBannerUrl(data.publicUrl);
@@ -440,7 +447,7 @@ export default function CreateFormPage() {
           <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} className="premium-panel rounded-t-3xl overflow-hidden mb-1 shadow-xl">
             <div className="h-1.5 bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500" />
             <div className="p-8">
-              {bannerUrl && <img src={bannerUrl} alt="Banner" className="w-full h-40 object-cover rounded-xl mb-4" />}
+              {bannerUrl && <img src={bannerUrl} alt="Banner" className="w-full aspect-[1600/480] object-cover rounded-xl mb-4" />}
               <h1 className="text-3xl font-extrabold text-gradient tracking-tight">{title || 'Untitled Form'}</h1>
               {description && <p className="text-gray-400 mt-2">{description}</p>}
               {pages.length > 1 && (
@@ -665,12 +672,12 @@ export default function CreateFormPage() {
               <div className="p-6 space-y-4">
                 {bannerUrl ? (
                   <div className="relative">
-                    <img src={bannerUrl} alt="Banner" className="w-full h-40 object-cover rounded-xl" />
+                    <img src={bannerUrl} alt="Banner" className="w-full aspect-[1600/480] object-cover rounded-xl" />
                     <button onClick={() => setBannerUrl('')} className="absolute top-2 right-2 bg-black/50 text-white p-1 rounded-full hover:bg-black/70"><X className="w-4 h-4" /></button>
                   </div>
                 ) : (
                   <button onClick={() => bannerInputRef.current?.click()} className="w-full border-2 border-dashed border-gray-300 rounded-xl p-4 text-gray-400 hover:border-indigo-400 hover:text-indigo-500 transition flex items-center justify-center gap-2 text-sm">
-                    <ImageIcon className="w-5 h-5" /> Add Banner Image (optional)
+                    <ImageIcon className="w-5 h-5" /> Add banner ({FORM_BANNER_WIDTH}×{FORM_BANNER_HEIGHT})
                   </button>
                 )}
                 <input ref={bannerInputRef} type="file" accept="image/*" className="hidden" onChange={e => e.target.files?.[0] && handleBannerUpload(e.target.files[0])} />
