@@ -18,6 +18,7 @@ import { EVENT_REGISTRATION_ELIGIBLE_STATUSES } from '@/lib/event-registration';
 import { defaultEventFeedbackFields, EVENT_FEEDBACK_FORM_TYPE, toPortalFormFields } from '@/lib/event-feedback-form';
 import { publicFormUrl } from '@/lib/form-public-access';
 import { FORM_BANNER_HEIGHT, FORM_BANNER_WIDTH, resizeFormBanner } from '@/lib/form-banner';
+import { FORM_REFERENCE_DOC_LIMIT, referenceDocSettings, type FormReferenceDoc } from '@/lib/form-reference-docs';
 import { notifyEC } from '@/lib/portal-notify-helpers';
 import DashboardAtmosphere from '@/components/react-bits/DashboardAtmosphere';
 import GradientText from '@/components/react-bits/GradientText';
@@ -83,8 +84,7 @@ export default function CreateFormPage() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [bannerUrl, setBannerUrl] = useState('');
-  const [referenceDocUrl, setReferenceDocUrl] = useState('');
-  const [referenceDocName, setReferenceDocName] = useState('');
+  const [referenceDocs, setReferenceDocs] = useState<FormReferenceDoc[]>([]);
   const [fields, setFields] = useState<FormField[]>([]);
   const [loading, setLoading] = useState(false);
   const [activeField, setActiveField] = useState<string | null>(null);
@@ -357,6 +357,10 @@ export default function CreateFormPage() {
   }
 
   async function handleReferenceDocUpload(file: File) {
+    if (referenceDocs.length >= FORM_REFERENCE_DOC_LIMIT) {
+      toast.error('A form can have at most 2 reference documents');
+      return;
+    }
     if (file.size > 20 * 1024 * 1024) {
       toast.error('Document must be 20 MB or smaller');
       return;
@@ -370,8 +374,7 @@ export default function CreateFormPage() {
     });
     if (error) { toast.error('Failed to upload document'); return; }
     const { data } = supabase.storage.from('documents').getPublicUrl(path);
-    setReferenceDocUrl(data.publicUrl);
-    setReferenceDocName(file.name);
+    setReferenceDocs((current) => [...current, { url: data.publicUrl, name: file.name }].slice(0, FORM_REFERENCE_DOC_LIMIT));
     toast.success('Reference document added');
   }
 
@@ -414,8 +417,7 @@ export default function CreateFormPage() {
         is_active: status === 'active',
         settings: {
           banner_url: bannerUrl,
-          reference_document_url: referenceDocUrl || null,
-          reference_document_name: referenceDocName || null,
+          ...referenceDocSettings(referenceDocs),
           allow_multiple: allowMultiple,
           require_login: requireLogin,
           start_date: startDate || null,
@@ -472,11 +474,15 @@ export default function CreateFormPage() {
             <div className="h-1.5 bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500" />
             <div className="p-8">
               {bannerUrl && <img src={bannerUrl} alt="Banner" className="w-full aspect-[1600/480] object-cover rounded-xl mb-4" />}
-              {referenceDocUrl && (
-                <a href={referenceDocUrl} target="_blank" rel="noopener noreferrer" className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm font-semibold text-indigo-700">
-                  <span className="truncate">{referenceDocName || 'Reference document'}</span>
-                  <span>Open</span>
-                </a>
+              {referenceDocs.length > 0 && (
+                <div className="mb-4 space-y-2">
+                  {referenceDocs.map((doc) => (
+                    <a key={doc.url} href={doc.url} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm font-semibold text-indigo-700">
+                      <span className="truncate">{doc.name || 'Reference document'}</span>
+                      <span>Open</span>
+                    </a>
+                  ))}
+                </div>
               )}
               <h1 className="text-3xl font-extrabold text-gradient tracking-tight">{title || 'Untitled Form'}</h1>
               {description && <p className="text-gray-400 mt-2">{description}</p>}
@@ -711,20 +717,21 @@ export default function CreateFormPage() {
                   </button>
                 )}
                 <input ref={bannerInputRef} type="file" accept="image/*" className="hidden" onChange={e => e.target.files?.[0] && handleBannerUpload(e.target.files[0])} />
-                {referenceDocUrl ? (
-                  <div className="flex items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50/70 px-3 py-2">
-                    <a href={referenceDocUrl} target="_blank" rel="noopener noreferrer" className="min-w-0 truncate text-sm font-medium text-indigo-700">
-                      {referenceDocName || 'Reference document'}
+                {referenceDocs.map((doc, index) => (
+                  <div key={doc.url} className="flex items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50/70 px-3 py-2">
+                    <a href={doc.url} target="_blank" rel="noopener noreferrer" className="min-w-0 truncate text-sm font-medium text-indigo-700">
+                      {doc.name || 'Reference document'}
                     </a>
-                    <button type="button" onClick={() => { setReferenceDocUrl(''); setReferenceDocName(''); }} className="shrink-0 text-gray-400 hover:text-red-500" aria-label="Remove reference document"><X className="w-4 h-4" /></button>
+                    <button type="button" onClick={() => setReferenceDocs((current) => current.filter((_, i) => i !== index))} className="shrink-0 text-gray-400 hover:text-red-500" aria-label="Remove reference document"><X className="w-4 h-4" /></button>
                   </div>
-                ) : (
+                ))}
+                {referenceDocs.length < FORM_REFERENCE_DOC_LIMIT && (
                   <button type="button" onClick={() => docInputRef.current?.click()} className="w-full border-2 border-dashed border-gray-300 rounded-xl p-4 text-gray-400 hover:border-indigo-400 hover:text-indigo-500 transition flex items-center justify-center gap-2 text-sm">
-                    <FileUp className="w-5 h-5" /> Add reference document (optional)
+                    <FileUp className="w-5 h-5" /> Add reference document ({referenceDocs.length}/{FORM_REFERENCE_DOC_LIMIT})
                   </button>
                 )}
-                <input ref={docInputRef} type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,application/pdf" className="hidden" onChange={e => e.target.files?.[0] && handleReferenceDocUpload(e.target.files[0])} />
-                <p className="text-xs text-gray-400 -mt-2">People filling this form can open the document while they answer.</p>
+                <input ref={docInputRef} type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,application/pdf" className="hidden" onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void handleReferenceDocUpload(file); }} />
+                <p className="text-xs text-gray-400 -mt-2">Up to 2 documents. People filling this form can open them while they answer.</p>
                 <input type="text" value={title} onChange={e => setTitle(e.target.value)} placeholder="Form Title *" className="w-full text-2xl font-bold bg-transparent border-b-2 border-gray-200 focus:border-indigo-500 outline-none py-2 placeholder-gray-300" />
                 <input type="text" value={description} onChange={e => setDescription(e.target.value)} placeholder="Form description (optional)" className="w-full text-gray-500 bg-transparent border-b border-gray-100 focus:border-indigo-400 outline-none py-1 placeholder-gray-300" />
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">

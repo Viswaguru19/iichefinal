@@ -23,6 +23,7 @@ import { useParams, usePathname } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { isEventOpenForRegistration } from '@/lib/event-registration';
 import { publicFormUrl } from '@/lib/form-public-access';
+import { referenceDocsFromSettings } from '@/lib/form-reference-docs';
 import { withTimeout } from '@/lib/with-timeout';
 import { formatPortalDateTime } from '@/lib/portal-date';
 import DateTextInput from '@/components/DateTextInput';
@@ -738,6 +739,7 @@ export default function FormSubmitPage() {
 
   const backHref = user ? '/dashboard/forms' : isPublicFormRoute ? '/' : '/dashboard/forms';
   const formPages = normalizeFormPages(form?.settings, fields);
+  const referenceDocs = referenceDocsFromSettings(form?.settings);
   const currentPage = resolveFormPage(formPages, currentPageId);
   const visibleFields = fieldsOnPage(fields, currentPage, formPages)
     .filter((field) => isFieldAsked(field, fields, answers));
@@ -889,21 +891,26 @@ export default function FormSubmitPage() {
             </div>
             <h1 className="text-3xl font-extrabold text-gradient tracking-tight mb-2">{form?.title}</h1>
             {form?.description?.trim() && <p className="text-gray-400">{form.description}</p>}
-            {(form?.settings?.reference_document_url) && (
-              <a
-                href={form.settings.reference_document_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-indigo-800 hover:bg-indigo-100 transition"
-              >
-                <span className="min-w-0">
-                  <span className="block text-xs font-semibold uppercase tracking-wide text-indigo-500">Reference</span>
-                  <span className="block truncate font-semibold">{form.settings.reference_document_name || 'Open document'}</span>
-                </span>
-                <span className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold">
-                  Open <ExternalLink className="w-4 h-4" />
-                </span>
-              </a>
+            {referenceDocs.length > 0 && (
+              <div className="mt-4 space-y-2">
+                {referenceDocs.map((doc) => (
+                  <a
+                    key={doc.url}
+                    href={doc.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-indigo-800 hover:bg-indigo-100 transition"
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-xs font-semibold uppercase tracking-wide text-indigo-500">Reference</span>
+                      <span className="block truncate font-semibold">{doc.name || 'Open document'}</span>
+                    </span>
+                    <span className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold">
+                      Open <ExternalLink className="w-4 h-4" />
+                    </span>
+                  </a>
+                ))}
+              </div>
             )}
             {formPages.length > 1 && (
               <div className="mt-3">
