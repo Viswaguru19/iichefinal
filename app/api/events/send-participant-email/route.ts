@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import QRCode from 'qrcode';
 import { createClient } from '@/lib/supabase/server';
 import { tryCreateAdminClient } from '@/lib/supabase/admin';
-import { sendEmail, sendEmailWithRetry } from '@/lib/notifications';
+import { isFatalEmailError, sendEmail, sendEmailWithRetry } from '@/lib/notifications';
 import { sendOutlookMail } from '@/lib/outlook-graph';
 import { appOriginFromRequest } from '@/lib/member-password';
 import { canSendEventParticipantEmail } from '@/lib/member-profile-edit';
@@ -89,6 +89,12 @@ export async function POST(request: Request) {
     let groupFilter = body.groupFilter ? String(body.groupFilter).trim() : null;
     const retryLogId = String(body.retryLogId || '').trim();
     const viaOutlook = Boolean(body.viaOutlook);
+    const batchSize = Math.min(20, Math.max(1, Number(body.batchSize) || 15));
+    const skipEmails = new Set(
+      (Array.isArray(body.skipEmails) ? body.skipEmails : [])
+        .map((email: unknown) => String(email || '').trim().toLowerCase())
+        .filter(Boolean),
+    );
 
     if (!eventId) {
       return NextResponse.json({ error: 'Event ID is required' }, { status: 400 });
@@ -283,6 +289,7 @@ export async function POST(request: Request) {
         continue;
       }
       if (seen.has(resolved.email)) continue;
+      if (skipEmails.has(resolved.email)) continue;
       if (retryEmails.size > 0 && !retryEmails.has(resolved.email)) continue;
       if (skipDelivered.size > 0 && skipDelivered.has(resolved.email)) continue;
       seen.add(resolved.email);
@@ -296,6 +303,10 @@ export async function POST(request: Request) {
         created_at: row.created_at,
       });
     }
+
+    const queued = recipients.length;
+    const batch = recipients.slice(0, batchSize);
+    let stoppedReason = '';
 
     if (recipients.length === 0) {
       return NextResponse.json(
@@ -314,7 +325,7 @@ export async function POST(request: Request) {
     const failedEmails: string[] = [];
     const failReasons = new Set<string>();
 
-    for (const recipient of recipients) {
+    for (const recipient of batch) {
       const bodyHtml = plainTextToParticipantEmailHtml(messageBody, recipient.name);
       const attachments: Array<{ filename: string; content: Buffer; contentType: string }> = [];
       if (posterAttachment) attachments.push(posterAttachment);
@@ -372,8 +383,12 @@ export async function POST(request: Request) {
         failed += 1;
         failedEmails.push(recipient.email);
         if (result.error) failReasons.add(result.error);
+        if (isFatalEmailError(result.error)) {
+          stoppedReason = result.error || 'Email provider stopped the send';
+          break;
+        }
       }
-      if (recipients.length > 1) {
+      if (batch.length > 1) {
         await new Promise((resolve) => setTimeout(resolve, 450));
       }
     }
@@ -423,16 +438,25 @@ export async function POST(request: Request) {
       }
     }
 
+    const attempted = sent + failed;
+    const hasMore = !stoppedReason && attempted < queued;
     return NextResponse.json({
-      success: true,
+      success: !stoppedReason || sent > 0,
       sent,
       failed,
       skippedNoEmail,
       sentToCampusRoll,
-      totalRecipients: recipients.length,
+      totalRecipients: queued,
       totalParticipants: rows.length,
+      sentEmails,
+      failedEmails,
+      hasMore,
+      stopped: Boolean(stoppedReason),
+      error: stoppedReason || undefined,
       log: sendLog,
-      message: `Email sent to ${sent} of ${recipients.length} participant(s)${failed ? ` (${failed} failed)` : ''}.`,
+      message: stoppedReason
+        ? `Sent ${sent}. Stopped: ${stoppedReason}`
+        : `Email sent to ${sent} of ${queued} participant(s)${failed ? ` (${failed} failed)` : ''}.`,
     });
   } catch (err: unknown) {
     console.error('[send-participant-email]', err);

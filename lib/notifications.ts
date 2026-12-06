@@ -22,6 +22,22 @@ export type SendEmailOptions = {
   headers?: Record<string, string>;
 };
 
+export function isFatalEmailError(error?: string) {
+  const message = String(error || '').toLowerCase();
+  return (
+    message.includes('quota') ||
+    message.includes('daily email') ||
+    message.includes('api key') ||
+    message.includes('not verified') ||
+    message.includes('domain') ||
+    message.includes('unauthorized') ||
+    message.includes('authentication') ||
+    message.includes('invalid login') ||
+    message.includes('smtp_user') ||
+    message.includes('resend_api_key')
+  );
+}
+
 function isRetryableEmailError(error?: string) {
   const message = String(error || '').toLowerCase();
   return (

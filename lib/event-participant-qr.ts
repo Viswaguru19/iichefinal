@@ -25,16 +25,20 @@ export function dummyCheckInPayload(eventId: string): Record<string, unknown> {
   };
 }
 
+function cleanEmailAddress(value: unknown): string {
+  return String(value || '').replace(/\s+/g, '').toLowerCase();
+}
+
 function emailFromFormData(formData: unknown): string {
   if (!formData || typeof formData !== 'object' || Array.isArray(formData)) return '';
   const entries = Object.entries(formData as Record<string, unknown>);
   for (const [key, value] of entries) {
     if (!/mail/i.test(key)) continue;
-    const raw = String(value || '').trim().toLowerCase();
+    const raw = cleanEmailAddress(value);
     if (raw.includes('@') && isValidParticipantEmail(raw)) return raw;
   }
   for (const [, value] of entries) {
-    const raw = String(value || '').trim().toLowerCase();
+    const raw = cleanEmailAddress(value);
     if (raw.includes('@') && isValidParticipantEmail(raw)) return raw;
   }
   return '';
@@ -152,13 +156,12 @@ export function resolveParticipantSendEmail(participant: {
   participant_email?: string | null;
   form_data?: unknown;
 }): { email: string; fromRoll: boolean } {
-  const stored = String(participant.participant_email || '').trim();
-  if (stored.includes('@')) {
-    const email = stored.toLowerCase();
-    return { email: isValidParticipantEmail(email) ? email : '', fromRoll: false };
-  }
   const fromForm = emailFromFormData(participant.form_data);
   if (fromForm) return { email: fromForm, fromRoll: false };
+  const stored = cleanEmailAddress(participant.participant_email);
+  if (stored.includes('@')) {
+    return { email: isValidParticipantEmail(stored) ? stored : '', fromRoll: false };
+  }
   const fromRoll = participantMailFromRosterField(stored);
   if (fromRoll && isValidParticipantEmail(fromRoll)) return { email: fromRoll, fromRoll: true };
   return { email: '', fromRoll: false };

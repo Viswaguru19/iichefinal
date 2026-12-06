@@ -184,9 +184,18 @@ describe('resolveParticipantSendEmail', () => {
 
   it('falls back to campus mail from roll number', () => {
     expect(resolveParticipantSendEmail({ participant_email: 'CB.EN.U4CHE26101' })).toEqual({
-      email: 'CB.EN.U4CHE26101@cb.students.amrita.edu',
+      email: 'cb.en.u4che26101@cb.students.amrita.edu',
       fromRoll: true,
     });
+  });
+
+  it('uses the form email when it differs from the stored address', () => {
+    expect(
+      resolveParticipantSendEmail({
+        participant_email: 'old@amrita.edu',
+        form_data: { 'Email id': 'form.student@gmail.com' },
+      }),
+    ).toEqual({ email: 'form.student@gmail.com', fromRoll: false });
   });
 
   it('uses an email from form data when the roster field is a roll', () => {

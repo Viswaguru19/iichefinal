@@ -56,6 +56,7 @@ export default function EventParticipantEmailPanel({
   const [messageBody, setMessageBody] = useState('');
   const [groupFilter, setGroupFilter] = useState('all');
   const [sending, setSending] = useState(false);
+  const [sendingLabel, setSendingLabel] = useState('');
   const [retryingLogId, setRetryingLogId] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [checkEmail, setCheckEmail] = useState('');
@@ -308,28 +309,58 @@ export default function EventParticipantEmailPanel({
     if (!ok) return;
 
     setSending(true);
+    const skipEmails: string[] = [];
+    let sent = 0;
+    let failed = 0;
+    let lastLogId = '';
     try {
-      const res = await fetch('/api/events/send-participant-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          eventId,
-          subject: subject.trim(),
-          messageBody: messageBody.trim() || automatedMessage,
-          groupFilter: groupFilter === 'all' ? undefined : groupFilter,
-          viaOutlook,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to send');
-      toast.success(data.message || 'Emails sent');
+      for (;;) {
+        setSendingLabel(`Sending ${sent + failed + 1} of ${emailStats.withEmail}…`);
+        const res = await fetch('/api/events/send-participant-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            eventId,
+            subject: subject.trim(),
+            messageBody: messageBody.trim() || automatedMessage,
+            groupFilter: groupFilter === 'all' ? undefined : groupFilter,
+            viaOutlook,
+            batchSize: 15,
+            skipEmails,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to send');
+        sent += Number(data.sent) || 0;
+        failed += Number(data.failed) || 0;
+        for (const email of [...(data.sentEmails || []), ...(data.failedEmails || [])]) {
+          const normalized = String(email || '').trim().toLowerCase();
+          if (normalized) skipEmails.push(normalized);
+        }
+        if (data.log?.id) lastLogId = data.log.id;
+        if (data.stopped) throw new Error(data.error || data.message || 'Email provider stopped the send');
+        if (!data.hasMore) break;
+      }
+      toast.success(
+        `Email sent to ${sent} participant(s)${failed ? ` (${failed} failed)` : ''}.`,
+      );
       await loadSendLogs();
-      if (data.log?.id) setExpandedLogId(data.log.id);
+      if (lastLogId) setExpandedLogId(lastLogId);
       setPage('log');
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to send emails');
+      if (sent > 0) {
+        toast.error(
+          `${err instanceof Error ? err.message : 'Failed to send emails'} ${sent} already sent.`,
+        );
+        await loadSendLogs();
+        if (lastLogId) setExpandedLogId(lastLogId);
+        setPage('log');
+      } else {
+        toast.error(err instanceof Error ? err.message : 'Failed to send emails');
+      }
     } finally {
       setSending(false);
+      setSendingLabel('');
     }
   }
 
@@ -351,24 +382,38 @@ export default function EventParticipantEmailPanel({
 
     setSending(true);
     setRetryingLogId(log.id);
+    const skipEmails: string[] = [];
+    let sent = 0;
     try {
-      const res = await fetch('/api/events/send-participant-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          eventId,
-          retryLogId: log.id,
-          groupFilter: log.group_filter || undefined,
-          viaOutlook,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Retry failed');
-      toast.success(data.message || 'Retry finished');
+      for (;;) {
+        const res = await fetch('/api/events/send-participant-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            eventId,
+            retryLogId: log.id,
+            groupFilter: log.group_filter || undefined,
+            viaOutlook,
+            batchSize: 15,
+            skipEmails,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Retry failed');
+        sent += Number(data.sent) || 0;
+        for (const email of [...(data.sentEmails || []), ...(data.failedEmails || [])]) {
+          const normalized = String(email || '').trim().toLowerCase();
+          if (normalized) skipEmails.push(normalized);
+        }
+        if (data.log?.id) setExpandedLogId(data.log.id);
+        if (data.stopped) throw new Error(data.error || data.message || 'Retry stopped');
+        if (!data.hasMore) break;
+      }
+      toast.success(sent ? `Sent to ${sent} remaining participant(s).` : 'Retry finished');
       await loadSendLogs();
-      if (data.log?.id) setExpandedLogId(data.log.id);
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Retry failed');
+      await loadSendLogs();
     } finally {
       setSending(false);
       setRetryingLogId(null);
@@ -790,7 +835,7 @@ export default function EventParticipantEmailPanel({
             {sending ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                Sending…
+                {sendingLabel || 'Sending…'}
               </>
             ) : (
               <>
