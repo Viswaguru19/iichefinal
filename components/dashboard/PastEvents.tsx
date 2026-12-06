@@ -59,7 +59,7 @@ export default function PastEvents({ events }: { events: PastEvent[] }) {
                                         )}
                                     </div>
                                     <span className="flex-shrink-0 ml-3 text-[10px] px-2.5 py-1 rounded-full font-bold bg-emerald-50 text-emerald-600 border border-emerald-200">
-                                        Completed
+                                        {event.status === 'completed' ? 'Completed' : 'Date passed'}
                                     </span>
                                 </div>
 

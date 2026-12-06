@@ -44,12 +44,16 @@ export default function PastEventsPage() {
             Boolean(profile?.is_admin || profile?.is_faculty || (roleStr !== '') || onEcRoster),
         );
 
-        const { data } = await supabase
+        const { data, error } = await supabase
             .from('events')
             .select('*, committees(name)')
-            .eq('status', 'completed')
+            .or(`status.eq.completed,and(event_date.lt.${new Date().toISOString()},status.in.(active,in_progress,faculty_approved))`)
             .order('event_date', { ascending: false });
 
+        if (error) {
+            console.error('Past events load failed', error.message);
+            toast.error('Could not load past events');
+        }
         setEvents(data || []);
         setLoading(false);
     }
@@ -189,7 +193,7 @@ export default function PastEventsPage() {
                                                 )}
                                             </div>
                                             <span className="flex-shrink-0 ml-3 text-[10px] px-2.5 py-1 rounded-full font-bold bg-emerald-50 text-emerald-600 border border-emerald-200">
-                                                Completed
+                                                {event.status === 'completed' ? 'Completed' : 'Date passed'}
                                             </span>
                                         </div>
 
@@ -225,7 +229,7 @@ export default function PastEventsPage() {
                                         </div>
                                     </div>
                                 </Link>
-                                {canRestoreToActive && (
+                                {canRestoreToActive && event.status === 'completed' && (
                                     <div className="px-5 pb-4 pt-0 border-t border-gray-100/80">
                                         <button
                                             type="button"

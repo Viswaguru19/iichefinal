@@ -91,7 +91,7 @@ export default async function DashboardPage() {
     supabase
       .from('events')
       .select('*, committees(name)')
-      .eq('status', 'completed')
+      .or(`status.eq.completed,and(event_date.lt.${new Date().toISOString()},status.in.(active,in_progress,faculty_approved))`)
       .order('event_date', { ascending: false })
       .limit(20),
     supabase.from('committee_members').select('committee_id, position, committees(name)').eq('user_id', user.id),
@@ -370,6 +370,18 @@ export default async function DashboardPage() {
             <div className="premium-card rounded-2xl shadow-lg p-4 sm:p-6">
               <AnimatedEventProgress events={eventsWithTasks} />
             </div>
+          </div>
+        </AnimatedSection>
+
+        <AnimatedSection delay={0.35}>
+          <div className="mb-6 sm:mb-8">
+            <div className="flex items-center justify-between gap-3 mb-3 sm:mb-4">
+              <h3 className="text-xl sm:text-2xl font-bold dashboard-section-title">Past Events</h3>
+              <Link href="/dashboard/past-events" className="text-sm font-semibold text-emerald-700 hover:text-emerald-900">
+                View all
+              </Link>
+            </div>
+            <PastEvents events={pastEvents || []} />
           </div>
         </AnimatedSection>
 
