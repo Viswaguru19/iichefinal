@@ -79,13 +79,16 @@ export default function HiringAccessPanel() {
     <div className="mt-4 rounded-xl border border-white/70 bg-white/70 p-4">
       <h3 className="font-semibold text-gray-900">Who can open hiring</h3>
       <p className="text-sm text-gray-600 mt-1">
-        Only signed-in portal members you allow here can open hiring and edit marks, calls, and allotment. Admins always can.
+        Every signed-in portal member can open hiring. Add names here to limit it to those people. Admins can always open it.
+      </p>
+      <p className="mt-2 text-sm font-medium text-gray-800">
+        {allowed.size === 0 ? 'Open to everyone in the portal.' : `Limited to ${allowed.size} ${allowed.size === 1 ? 'person' : 'people'}.`}
       </p>
       <input
         className="mt-3 w-full border rounded-lg px-3 py-2 text-sm"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
-        placeholder="Search a portal member to allow"
+        placeholder="Search a name to limit hiring"
       />
       <ul className="mt-3 max-h-64 overflow-y-auto divide-y">
         {shown.map((member) => (
@@ -101,13 +104,13 @@ export default function HiringAccessPanel() {
                 allowed.has(member.id) ? 'bg-emerald-700 text-white' : 'bg-white border text-gray-700'
               }`}
             >
-              {allowed.has(member.id) ? 'Allowed' : 'Allow'}
+              {allowed.has(member.id) ? 'Included' : 'Limit to'}
             </button>
           </li>
         ))}
         {shown.length === 0 && (
           <li className="py-3 text-sm text-gray-500">
-            {query.trim() ? 'No portal member matches that search.' : 'No members allowed yet. Search a name to allow them.'}
+            {query.trim() ? 'No portal member matches that search.' : 'Nobody is listed, so hiring stays open to everyone.'}
           </li>
         )}
       </ul>

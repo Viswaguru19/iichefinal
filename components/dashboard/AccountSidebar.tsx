@@ -5,7 +5,6 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { Briefcase, Calendar, ChevronLeft, ClipboardList, LogOut, Moon, Sun, User } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
-import { isPortalAdmin } from '@/lib/permissions';
 
 const NotificationBell = dynamic(() => import('@/components/dashboard/NotificationBell'), {
   ssr: false,
@@ -27,11 +26,8 @@ export default function AccountSidebar({
     supabase.auth.getUser().then(async ({ data }) => {
       const userId = data.user?.id;
       if (!userId) return;
-      const [{ data: profile }, { data: grant }] = await Promise.all([
-        supabase.from('profiles').select('is_admin, role').eq('id', userId).maybeSingle(),
-        supabase.from('hiring_editors').select('user_id').eq('user_id', userId).maybeSingle(),
-      ]);
-      setShowHiring(isPortalAdmin(profile) || !!grant);
+      const { data: allowed } = await supabase.rpc('can_access_hiring', { p_uid: userId });
+      setShowHiring(allowed === true);
     });
   }, []);
 

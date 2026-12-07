@@ -6,7 +6,6 @@ import { Crown, Send, ClipboardList, Sparkles } from 'lucide-react';
 import { canManageEcElection, electionCardCopy } from '@/lib/ec-election';
 import { canEditOtherMemberProfiles } from '@/lib/member-profile-edit';
 import { chapterHeaderName, portalRoleLabel } from '@/lib/chapter';
-import { isPortalAdmin } from '@/lib/permissions';
 import { summarizeEventParticipantCounts } from '@/lib/event-participant-groups';
 import DashboardNav from '@/components/dashboard/DashboardNav';
 import AnimatedDashboardCard from '@/components/dashboard/AnimatedDashboardCard';
@@ -53,8 +52,8 @@ export default async function DashboardPage() {
     redirect('/hiring/portal');
   }
 
-  const { data: hiringGrant } = await supabase.from('hiring_editors').select('user_id').eq('user_id', user.id).maybeSingle();
-  const canAccessHiring = isPortalAdmin(profile) || !!hiringGrant;
+  const { data: hiringAccess } = await supabase.rpc('can_access_hiring', { p_uid: user.id });
+  const canAccessHiring = hiringAccess === true;
 
   const isStudent = (profile as any).role === 'student';
   const isAdmin = ['super_admin', 'secretary'].includes((profile as any).role) || (profile as any).is_admin || (profile as any).is_faculty;

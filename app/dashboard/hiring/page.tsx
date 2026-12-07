@@ -47,9 +47,9 @@ export default function DashboardHiringPage() {
     }
 
     const admin = isPortalAdmin(profile);
-    const { data: grant } = await supabase.from('hiring_editors').select('user_id').eq('user_id', user.id).maybeSingle();
-    if (!admin && !grant) {
-      toast.error('You do not have access to hiring. An admin can allow you.');
+    const { data: allowed } = await supabase.rpc('can_access_hiring', { p_uid: user.id });
+    if (allowed !== true) {
+      toast.error('Hiring is limited to the people an admin selected.');
       router.push('/dashboard');
       return;
     }
