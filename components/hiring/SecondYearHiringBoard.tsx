@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import ApplicationFileView from '@/components/hiring/ApplicationFileView';
 import { isApplicationEmail } from '@/lib/hiring-application-email';
+import { interviewArrivalTime } from '@/lib/hiring-interview-mail';
 import { HIRING_RUBRIC, rubricMax, rubricTotal, type RubricItem } from '@/lib/hiring-rubric';
 
 export type HiringCommittee = { id: string; name: string };
@@ -25,7 +26,7 @@ export type HiringApplicant = {
   resume?: string | null;
   cover_letter?: string | null;
   interview_notes?: string | null;
-  interview_call?: { date?: string; time?: string; location?: string; sent_at?: string; note?: string } | null;
+  interview_call?: { date?: string; time?: string; location?: string; sent_at?: string; note?: string; panel?: number; minutes?: number } | null;
   rubric?: Record<string, number> | null;
   preference_1_id?: string | null;
   preference_2_id?: string | null;
@@ -45,7 +46,34 @@ type Props = {
   onSaved: () => void;
 };
 
-const DEFAULT_CALL_NOTE = 'Please reach 10 minutes early and carry your college ID card.';
+const DEFAULT_CALL_NOTE = 'Carry your college ID card.';
+const INTERVIEW_PANELS = 2;
+
+type SlotRow = { time: string; panels: [string | null, string | null] };
+
+function minutesOfSlot(time: string): number {
+  const [hour, minute] = time.split(':').map(Number);
+  if (!Number.isFinite(hour) || !Number.isFinite(minute)) return -1;
+  return hour * 60 + minute;
+}
+
+function arrivesAtStart(slotTime: string, startTime: string): boolean {
+  const slot = minutesOfSlot(slotTime);
+  const start = minutesOfSlot(startTime);
+  return slot >= start && slot < start + 60;
+}
+
+function addMinutes(time: string, minutes: number): string {
+  const [hour, minute] = time.split(':').map(Number);
+  const total = ((hour * 60 + minute + minutes) % (24 * 60) + 24 * 60) % (24 * 60);
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
+function clockLabel(time: string): string {
+  const [hour, minute] = time.split(':').map(Number);
+  if (!Number.isFinite(hour) || !Number.isFinite(minute)) return time;
+  return new Date(2000, 0, 1, hour, minute).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
+}
 const COMMITTEE_MARK_MAX = 10;
 
 function committeeScores(value: Record<string, number> | null | undefined): Record<string, number> {
@@ -83,8 +111,13 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
   const [message, setMessage] = useState('');
   const [callDate, setCallDate] = useState('');
   const [callTime, setCallTime] = useState('');
+  const [minutesPer, setMinutesPer] = useState(10);
   const [callLocation, setCallLocation] = useState('');
   const [callNote, setCallNote] = useState(DEFAULT_CALL_NOTE);
+  const [slotRows, setSlotRows] = useState<SlotRow[]>([]);
+  const slotsHydrated = useRef(false);
+  const slotRowsRef = useRef<SlotRow[]>([]);
+  slotRowsRef.current = slotRows;
   const [tab, setTab] = useState<'applicants' | 'questions'>('applicants');
   const [questions, setQuestions] = useState<HiringQuestion[]>([]);
   const [questionWingId, setQuestionWingId] = useState('');
@@ -110,6 +143,45 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
   useEffect(() => {
     if (!questionWingId && committees[0]) setQuestionWingId(committees[0].id);
   }, [committees, questionWingId]);
+
+  useEffect(() => {
+    if (slotsHydrated.current || applications.length === 0) return;
+    slotsHydrated.current = true;
+    const scheduled = applications.filter((app) => {
+      const call = app.interview_call;
+      return Boolean(call?.time) && (call?.panel === 1 || call?.panel === 2);
+    });
+    if (scheduled.length === 0) return;
+    const first = scheduled[0].interview_call;
+    if (first?.date) setCallDate(first.date);
+    if (first?.location) setCallLocation(first.location);
+    if (first?.note) setCallNote(first.note);
+    if (first?.minutes && first.minutes > 0) setMinutesPer(first.minutes);
+    const times = [...new Set(scheduled.map((app) => app.interview_call?.time || ''))].filter(Boolean).sort();
+    if (times[0]) setCallTime(times[0]);
+    setSlotRows(
+      times.map((time) => {
+        const panels: [string | null, string | null] = [null, null];
+        for (const app of scheduled) {
+          if (app.interview_call?.time !== time) continue;
+          const panel = app.interview_call?.panel;
+          if (panel === 1 || panel === 2) panels[panel - 1] = app.id;
+        }
+        return { time, panels };
+      }),
+    );
+  }, [applications]);
+
+  useEffect(() => {
+    if (!slotsHydrated.current || !/^\d{2}:\d{2}$/.test(callTime) || minutesPer < 1) return;
+    const rows = slotRowsRef.current;
+    if (rows.length === 0) return;
+    const next = rows.map((row, index) => ({ ...row, time: addMinutes(callTime, index * minutesPer) }));
+    if (next.every((row, index) => row.time === rows[index].time)) return;
+    slotRowsRef.current = next;
+    setSlotRows(next);
+    void persistSlots(next);
+  }, [callTime, minutesPer]);
 
   const ranked = useMemo(() => {
     return [...applications].sort((a, b) => {
@@ -294,14 +366,137 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
     onSaved();
   }
 
+  function seatFor(applicationId: string, rows: SlotRow[] = slotRows) {
+    for (const row of rows) {
+      const panel = row.panels.findIndex((id) => id === applicationId);
+      if (panel >= 0) return { time: row.time, panel: panel + 1 };
+    }
+    return null;
+  }
+
+  async function persistSlots(rows: SlotRow[]) {
+    const assigned = new Map<string, { time: string; panel: number }>();
+    rows.forEach((row) => {
+      row.panels.forEach((id, index) => {
+        if (id) assigned.set(id, { time: row.time, panel: index + 1 });
+      });
+    });
+    const previous = applications.filter((app) => app.interview_call?.panel === 1 || app.interview_call?.panel === 2);
+    await Promise.all([
+      ...[...assigned].map(([id, slot]) => {
+        const existing = applications.find((app) => app.id === id)?.interview_call;
+        return supabase
+          .from('hiring_applications')
+          .update({
+            interview_call: {
+              date: callDate,
+              time: slot.time,
+              panel: slot.panel,
+              minutes: minutesPer,
+              location: callLocation.trim(),
+              note: callNote,
+              ...(existing?.sent_at ? { sent_at: existing.sent_at } : {}),
+            },
+          })
+          .eq('id', id);
+      }),
+      ...previous
+        .filter((app) => !assigned.has(app.id))
+        .map((app) =>
+          supabase
+            .from('hiring_applications')
+            .update({
+              interview_call: {
+                date: app.interview_call?.date || callDate,
+                location: app.interview_call?.location || callLocation.trim(),
+                note: app.interview_call?.note || callNote,
+                ...(app.interview_call?.sent_at ? { sent_at: app.interview_call.sent_at } : {}),
+              },
+            })
+            .eq('id', app.id),
+        ),
+    ]);
+  }
+
+  function applySlots(rows: SlotRow[]) {
+    setSlotRows(rows);
+    void persistSlots(rows);
+  }
+
+  function fillSlots() {
+    if (!callDate || !/^\d{2}:\d{2}$/.test(callTime)) {
+      setMessage('Set the interview date and starting time first.');
+      return;
+    }
+    const people = visible.filter((app) => !app.selected_committee_id).map((app) => app.id);
+    const count = Math.max(1, Math.ceil(people.length / INTERVIEW_PANELS));
+    const rows: SlotRow[] = Array.from({ length: count }, (_, index) => ({
+      time: addMinutes(callTime, index * minutesPer),
+      panels: [people[index * 2] || null, people[index * 2 + 1] || null],
+    }));
+    applySlots(rows);
+    setMessage(`Filled ${people.length} people across 2 panels, ${minutesPer} minutes each.`);
+  }
+
+  function addSlot(forApplicationId?: string) {
+    if (!/^\d{2}:\d{2}$/.test(callTime)) {
+      setMessage('Set the starting time first.');
+      return;
+    }
+    const nextIndex = slotRows.length;
+    const time = addMinutes(callTime, nextIndex * minutesPer);
+    const panels: [string | null, string | null] = [forApplicationId || null, null];
+    const without = forApplicationId
+      ? slotRows.map((row) => ({
+          ...row,
+          panels: row.panels.map((id) => (id === forApplicationId ? null : id)) as [string | null, string | null],
+        }))
+      : slotRows;
+    applySlots([...without, { time, panels }]);
+  }
+
+  function placeInSlot(applicationId: string, rowIndex: number, panelIndex: number) {
+    const rows = slotRows.map((row) => ({
+      ...row,
+      panels: [...row.panels] as [string | null, string | null],
+    }));
+    const target = rows[rowIndex];
+    if (!target || target.panels[panelIndex] === applicationId) return;
+    let fromRow = -1;
+    let fromPanel = -1;
+    rows.forEach((row, rowAt) => {
+      row.panels.forEach((id, panelAt) => {
+        if (id === applicationId) {
+          fromRow = rowAt;
+          fromPanel = panelAt;
+        }
+      });
+    });
+    const displaced = target.panels[panelIndex];
+    target.panels[panelIndex] = applicationId;
+    if (fromRow >= 0) rows[fromRow].panels[fromPanel] = displaced === applicationId ? null : displaced;
+    applySlots(rows);
+  }
+
   async function sendInterview(ids: string[]) {
     if (!callDate || !callTime || !callLocation.trim()) {
-      setMessage('Set the interview date, time, and location first.');
+      setMessage('Set the interview date, starting time, and location first.');
+      return;
+    }
+    const slots: Record<string, { time: string; panel: number }> = {};
+    const missingSlot = ids.filter((id) => {
+      const seat = seatFor(id);
+      if (!seat) return true;
+      slots[id] = seat;
+      return false;
+    });
+    if (missingSlot.length > 0) {
+      setMessage('Add a slot for each person before sending. A time can be shared by only 2 people, one on each panel.');
       return;
     }
     const people = applications.filter((app) => ids.includes(app.id));
     const label = people.length === 1 ? people[0]?.name || 'this applicant' : `${people.length} applicants`;
-    if (!confirm(`Send the interview call to ${label}?`)) return;
+    if (!confirm(`Send each interview call with that person's own slot to ${label}?`)) return;
     setSending(true);
     setMessage('');
     const emails: Record<string, string> = {};
@@ -318,8 +513,10 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
         applicationIds: ids,
         date: callDate,
         time: callTime,
+        minutes: minutesPer,
         location: callLocation,
         note: callNote,
+        slots,
         emails,
       }),
     });
@@ -332,12 +529,15 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
     const sentIds = Array.isArray(body.sent) ? (body.sent as string[]) : [];
     const sent = sentIds.length;
     if (draft && sentIds.includes(draft.id)) {
+      const seat = slots[draft.id];
       setDraft({
         ...draft,
         email: emails[draft.id] || draft.email,
         interview_call: {
           date: callDate,
-          time: callTime,
+          time: seat?.time,
+          panel: seat?.panel,
+          minutes: minutesPer,
           location: callLocation.trim(),
           note: callNote,
           sent_at: new Date().toISOString(),
@@ -346,7 +546,7 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
     }
     const missing = Array.isArray(body.missing) ? body.missing.length : 0;
     const failed = Array.isArray(body.failed) ? body.failed.length : 0;
-    const parts = [`Sent ${sent} interview call${sent === 1 ? '' : 's'}.`];
+    const parts = [`Sent ${sent} interview call${sent === 1 ? '' : 's'}. Each mail has that person's slot.`];
     if (missing) parts.push(`${missing} had no email in the application.`);
     if (failed) parts.push(`${failed} could not be sent.`);
     setMessage(parts.join(' '));
@@ -398,6 +598,11 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
               <div>
                 <div className={`font-medium ${nameTone}`}>{app.name}</div>
                 <div className="text-xs text-gray-500">{app.roll_number || 'No roll'}</div>
+                {seatFor(app.id) && (
+                  <div className="text-xs text-indigo-700">
+                    Panel {seatFor(app.id)?.panel} · {clockLabel(seatFor(app.id)?.time || '')}
+                  </div>
+                )}
                 {app.interview_call?.sent_at && <div className="text-xs text-emerald-700">Call sent</div>}
               </div>
             </div>
@@ -640,34 +845,119 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
       {canEmail && (
         <div className="rounded-2xl border border-white/70 bg-white/90 p-4 space-y-3">
           <h2 className="font-bold text-gray-900">Interview call</h2>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2">
+          <p className="text-sm text-gray-600">
+            Two panels run at the same time. Each slot fits 2 people, one on each panel. Slots in the first hour are asked to arrive at the start. Later slots are asked to be there 30 minutes after the start.
+          </p>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-2">
             <label className="text-xs text-gray-600">
               Interview date
               <input type="date" className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm" value={callDate} onChange={(event) => setCallDate(event.target.value)} />
             </label>
             <label className="text-xs text-gray-600">
-              Time
+              Starting time
               <input type="time" className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm" value={callTime} onChange={(event) => setCallTime(event.target.value)} />
+            </label>
+            <label className="text-xs text-gray-600">
+              Minutes per person
+              <input
+                type="number"
+                min={1}
+                max={120}
+                className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm"
+                value={minutesPer}
+                onChange={(event) => setMinutesPer(Math.min(120, Math.max(1, Number(event.target.value) || 10)))}
+              />
             </label>
             <label className="text-xs text-gray-600 sm:col-span-2">
               Location
               <input className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm" value={callLocation} onChange={(event) => setCallLocation(event.target.value)} placeholder="Room or venue" />
             </label>
-            <label className="text-xs text-gray-600 sm:col-span-2 lg:col-span-3">
+            <label className="text-xs text-gray-600 lg:col-span-3">
               Details in the mail
               <input className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm" value={callNote} onChange={(event) => setCallNote(event.target.value)} />
             </label>
-            <div className="flex items-end">
+            <div className="flex items-end gap-2 lg:col-span-2">
               <button
                 type="button"
-                disabled={sending || visible.length === 0}
-                onClick={() => sendInterview(visible.map((app) => app.id))}
-                className="w-full px-3 py-2 rounded-xl bg-indigo-700 text-white text-sm font-semibold disabled:opacity-50"
+                onClick={fillSlots}
+                className="px-3 py-2 rounded-xl bg-white border text-sm font-semibold text-gray-800"
               >
-                {sending ? 'Sending…' : `Email ${visible.length} listed`}
+                Fill slots
+              </button>
+              <button
+                type="button"
+                onClick={() => addSlot()}
+                className="px-3 py-2 rounded-xl bg-white border text-sm font-semibold text-gray-800"
+              >
+                Add slot
               </button>
             </div>
           </div>
+          {slotRows.length > 0 && (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="text-left text-xs uppercase tracking-wide text-gray-500">
+                  <tr>
+                    <th className="py-2 pr-3">Time</th>
+                    <th className="py-2 pr-3">Panel 1</th>
+                    <th className="py-2">Panel 2</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {slotRows.map((row, rowIndex) => (
+                    <tr key={`${row.time}-${rowIndex}`} className="border-t">
+                      <td className="py-2 pr-3 font-semibold text-gray-900">
+                        {clockLabel(row.time)}
+                        {/^\d{2}:\d{2}$/.test(callTime) && (
+                          <div className="text-xs font-medium text-gray-500">
+                            {arrivesAtStart(row.time, callTime)
+                              ? `Arrive ${clockLabel(interviewArrivalTime(row.time, callTime))}`
+                              : `Be there by ${clockLabel(interviewArrivalTime(row.time, callTime))}`}
+                          </div>
+                        )}
+                      </td>
+                      {row.panels.map((applicationId, panelIndex) => {
+                        const taken = new Set(slotRows.flatMap((slot) => slot.panels).filter((id): id is string => Boolean(id)));
+                        const choices = applications.filter((app) => !app.selected_committee_id && (!taken.has(app.id) || app.id === applicationId));
+                        return (
+                          <td key={panelIndex} className="py-2 pr-3">
+                            <select
+                              className="w-full border rounded-lg px-2 py-1.5"
+                              value={applicationId || ''}
+                              onChange={(event) => {
+                                const nextId = event.target.value;
+                                if (!nextId) {
+                                  const rows = slotRows.map((slot, index) => index === rowIndex
+                                    ? { ...slot, panels: slot.panels.map((id, panel) => (panel === panelIndex ? null : id)) as [string | null, string | null] }
+                                    : slot);
+                                  applySlots(rows);
+                                  return;
+                                }
+                                placeInSlot(nextId, rowIndex, panelIndex);
+                              }}
+                            >
+                              <option value="">Empty</option>
+                              {choices.map((app) => (
+                                <option key={app.id} value={app.id}>{app.name}</option>
+                              ))}
+                            </select>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <button
+            type="button"
+            disabled={sending || slotRows.every((row) => row.panels.every((id) => !id))}
+            onClick={() => sendInterview(slotRows.flatMap((row) => row.panels.filter((id): id is string => Boolean(id))))}
+            className="px-4 py-2 rounded-xl bg-indigo-700 text-white text-sm font-semibold disabled:opacity-50"
+          >
+            {sending ? 'Sending…' : `Email ${slotRows.flatMap((row) => row.panels.filter(Boolean)).length} with their slot`}
+          </button>
         </div>
       )}
       </>
@@ -702,20 +992,38 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
               />
             </label>
             {canEmail && (
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={sending}
-                  onClick={() => sendInterview([draft.id])}
-                  className="px-4 py-2 rounded-xl bg-indigo-700 text-white text-sm font-semibold disabled:opacity-50"
-                >
-                  {sending ? 'Sending…' : 'Send interview call'}
-                </button>
-                {draft.interview_call?.sent_at && (
-                  <p className="text-xs text-emerald-700">
-                    Last call: {draft.interview_call.date} {draft.interview_call.time} · {draft.interview_call.location}
-                  </p>
-                )}
+              <div className="mt-3 space-y-2">
+                <p className="text-sm text-gray-700">
+                  {seatFor(draft.id)
+                    ? `Slot: Panel ${seatFor(draft.id)?.panel} · ${clockLabel(seatFor(draft.id)?.time || '')}. ${
+                        arrivesAtStart(seatFor(draft.id)?.time || '', callTime)
+                          ? `Arrive at ${clockLabel(interviewArrivalTime(seatFor(draft.id)?.time || callTime, callTime))}`
+                          : `Be there by ${clockLabel(interviewArrivalTime(seatFor(draft.id)?.time || callTime, callTime))}`
+                      }`
+                    : 'No slot yet. Add one and the mail will use that time.'}
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => addSlot(draft.id)}
+                    className="px-4 py-2 rounded-xl bg-white border text-sm font-semibold text-gray-800"
+                  >
+                    Add slot
+                  </button>
+                  <button
+                    type="button"
+                    disabled={sending || !seatFor(draft.id)}
+                    onClick={() => sendInterview([draft.id])}
+                    className="px-4 py-2 rounded-xl bg-indigo-700 text-white text-sm font-semibold disabled:opacity-50"
+                  >
+                    {sending ? 'Sending…' : 'Send interview call'}
+                  </button>
+                  {draft.interview_call?.sent_at && (
+                    <p className="text-xs text-emerald-700">
+                      Last call: {draft.interview_call.date} {draft.interview_call.time ? clockLabel(draft.interview_call.time) : ''} · Panel {draft.interview_call.panel || '—'} · {draft.interview_call.location}
+                    </p>
+                  )}
+                </div>
               </div>
             )}
 

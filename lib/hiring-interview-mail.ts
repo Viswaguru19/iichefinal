@@ -5,6 +5,9 @@ export type InterviewCall = {
   time: string;
   location: string;
   note?: string;
+  panel?: number;
+  minutes?: number;
+  startsAt?: string;
 };
 
 function escapeHtml(value: string): string {
@@ -25,6 +28,20 @@ export function interviewScheduleError(call: InterviewCall): string | null {
     return 'Choose a valid interview date.';
   }
   return null;
+}
+
+function minutesOfDay(time: string): number {
+  const [hour, minute] = time.split(':').map(Number);
+  return hour * 60 + minute;
+}
+
+export function interviewArrivalTime(slotTime: string, startTime: string): string {
+  const slot = minutesOfDay(slotTime);
+  const start = minutesOfDay(startTime);
+  const early = slot >= start && slot < start + 60;
+  const arrival = early ? start : start + 30;
+  const wrapped = ((arrival % (24 * 60)) + 24 * 60) % (24 * 60);
+  return `${String(Math.floor(wrapped / 60)).padStart(2, '0')}:${String(wrapped % 60).padStart(2, '0')}`;
 }
 
 export function formatInterviewSchedule(call: InterviewCall): { dateLabel: string; timeLabel: string } {
@@ -53,6 +70,16 @@ export function interviewCallMessage(
   const subject = `Interview call: 2nd year wing recruitment`;
   const wingLine = wings.length ? `Wing preferences: ${wings.join(', ')}` : '';
   const rollLine = person.rollNumber ? `Roll number: ${person.rollNumber}` : '';
+  const panelLine = call.panel === 1 || call.panel === 2 ? `Panel: ${call.panel}` : '';
+  const minutes = Number(call.minutes);
+  const lengthLine = Number.isFinite(minutes) && minutes > 0 ? `Length: ${minutes} minutes` : '';
+  const arrivalClock = call.startsAt && /^\d{2}:\d{2}$/.test(call.startsAt)
+    ? formatInterviewSchedule({ ...call, time: interviewArrivalTime(call.time, call.startsAt) }).timeLabel
+    : '';
+  const firstHour = call.startsAt ? minutesOfDay(call.time) >= minutesOfDay(call.startsAt) && minutesOfDay(call.time) < minutesOfDay(call.startsAt) + 60 : false;
+  const arrivalLine = arrivalClock
+    ? (firstHour ? `Please arrive at ${arrivalClock}.` : `Please be there by ${arrivalClock}.`)
+    : '';
   const text = [
     `Hello ${name},`,
     '',
@@ -60,6 +87,9 @@ export function interviewCallMessage(
     '',
     `Date: ${dateLabel}`,
     `Time: ${timeLabel}`,
+    arrivalLine,
+    panelLine,
+    lengthLine,
     `Location: ${location}`,
     rollLine,
     wingLine,
@@ -77,6 +107,9 @@ export function interviewCallMessage(
     <p>You are called for an interview for <strong>2nd year wing recruitment</strong> at ${escapeHtml(CHAPTER_NAME)}.</p>
     <p><strong>Date:</strong> ${escapeHtml(dateLabel)}<br/>
     <strong>Time:</strong> ${escapeHtml(timeLabel)}<br/>
+    ${arrivalLine ? `<strong>${escapeHtml(arrivalLine)}</strong><br/>` : ''}
+    ${panelLine ? `<strong>${escapeHtml(panelLine)}</strong><br/>` : ''}
+    ${lengthLine ? `${escapeHtml(lengthLine)}<br/>` : ''}
     <strong>Location:</strong> ${escapeHtml(location)}</p>
     ${rollLine ? `<p>${escapeHtml(rollLine)}</p>` : ''}
     ${wingLine ? `<p>${escapeHtml(wingLine)}</p>` : ''}

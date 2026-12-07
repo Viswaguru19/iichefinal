@@ -32,11 +32,14 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => ({}));
   const ids = Array.isArray(body?.applicationIds) ? body.applicationIds.map((id: unknown) => String(id || '').trim()).filter(Boolean) : [];
   const overrides = (body?.emails && typeof body.emails === 'object' ? body.emails : {}) as Record<string, unknown>;
+  const slots = (body?.slots && typeof body.slots === 'object' ? body.slots : {}) as Record<string, { time?: unknown; panel?: unknown }>;
+  const minutes = Math.min(120, Math.max(1, Math.round(Number(body?.minutes) || 10)));
   const call: InterviewCall = {
     date: String(body?.date || '').trim(),
     time: String(body?.time || '').trim(),
     location: String(body?.location || '').trim(),
     note: String(body?.note || '').trim(),
+    minutes,
   };
   const scheduleError = interviewScheduleError(call);
   if (scheduleError) return NextResponse.json({ error: scheduleError }, { status: 400 });
@@ -68,12 +71,20 @@ export async function POST(request: Request) {
       continue;
     }
 
+    const slot = slots[raw.id];
+    const time = String(slot?.time || '').trim();
+    const panel = Number(slot?.panel);
+    if (!/^\d{2}:\d{2}$/.test(time) || (panel !== 1 && panel !== 2)) {
+      failed.push({ id: raw.id, name, error: 'No interview slot' });
+      continue;
+    }
+    const personCall: InterviewCall = { ...call, time, panel, minutes, startsAt: call.time };
     const wings = [raw.preference_1_id, raw.preference_2_id, raw.preference_3_id]
       .map((id) => (id ? names[id] : ''))
       .filter(Boolean);
     const message = interviewCallMessage(
       { name, rollNumber: raw.roll_number, wings },
-      call,
+      personCall,
     );
     const result = await sendEmail(email, message.subject, message.html, { text: message.text });
     if (!result.success) {
@@ -86,7 +97,9 @@ export async function POST(request: Request) {
         email,
         interview_call: {
           date: call.date,
-          time: call.time,
+          time,
+          panel,
+          minutes,
           location: call.location,
           note: call.note || '',
           sent_at: new Date().toISOString(),
