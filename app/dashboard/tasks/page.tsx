@@ -129,6 +129,7 @@ export default function TasksPage() {
       .from('committees')
       .select('id, name')
       .eq('type', 'regular')
+      .eq('active', true)
       .neq('id', '00000000-0000-0000-0000-000000000001'); // Exclude EC
     setCommittees(committeesData || []);
 

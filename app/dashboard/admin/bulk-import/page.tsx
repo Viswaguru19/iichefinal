@@ -22,6 +22,7 @@ export default async function BulkImportPage() {
   const { data: committees } = await supabase
     .from('committees')
     .select('*')
+    .eq('active', true)
     .order('name');
 
   return (

@@ -214,7 +214,7 @@ export default function NotificationBell() {
                 <>
                     <div className="fixed inset-0 z-40" onClick={() => setShowDropdown(false)} />
 
-                    <div className="absolute right-0 mt-2 w-[min(100vw-1.25rem,22rem)] max-w-[calc(100vw-1rem)] bg-white/95 backdrop-blur-md rounded-2xl shadow-[0_20px_50px_-24px_rgba(15,23,42,0.45)] border border-slate-200/80 z-50 max-h-[min(70dvh,32rem)] flex flex-col overflow-hidden">
+                    <div className="absolute left-full top-0 ml-2 w-[min(100vw-6rem,22rem)] max-w-[calc(100vw-6rem)] bg-white/95 backdrop-blur-md rounded-2xl shadow-[0_20px_50px_-24px_rgba(15,23,42,0.45)] border border-slate-200/80 z-50 max-h-[min(70dvh,32rem)] flex flex-col overflow-hidden">
                         <div className="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2 bg-gradient-to-b from-slate-50 to-white">
                             <div className="min-w-0">
                                 <h3 className="text-[15px] font-semibold text-slate-900 tracking-tight">Notifications</h3>

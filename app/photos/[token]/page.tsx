@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { ChevronLeft, ChevronRight, Download, X } from 'lucide-react';
+import { usePortalName } from '@/components/PortalName';
 import { createClient } from '@/lib/supabase/client';
 import { DEFAULT_PORTAL_LOGO } from '@/lib/logo-utils';
 import { formatPortalDate } from '@/lib/portal-date';
@@ -11,6 +12,7 @@ import { downloadEventPhoto, downloadEventPhotos } from '@/lib/event-photo-share
 type SharedPhoto = { id: string; path: string; caption: string | null; url: string };
 
 export default function SharedEventPhotosPage() {
+  const portalName = usePortalName();
   const params = useParams();
   const token = String(params.token || '');
   const [loading, setLoading] = useState(true);
@@ -84,11 +86,11 @@ export default function SharedEventPhotosPage() {
     <div className="min-h-screen bg-[#0b1220] text-white">
       <header className="sticky top-0 z-20 backdrop-blur-md bg-[#0b1220]/85 border-b border-white/10">
         <div className="max-w-6xl mx-auto px-4 py-3 flex items-center gap-3">
-          <img src={DEFAULT_PORTAL_LOGO} alt="IIChE AVVU SC" className="w-10 h-10 object-contain bg-white rounded-lg p-0.5" />
+          <img src={DEFAULT_PORTAL_LOGO} alt={portalName} className="w-10 h-10 object-contain bg-white rounded-lg p-0.5" />
           <div className="min-w-0 flex-1">
             <h1 className="font-semibold truncate">{title}</h1>
             <p className="text-xs text-indigo-200/80 truncate">
-              {eventDate ? formatPortalDate(eventDate) : 'IIChE AVVU SC'} · {countLabel}
+              {eventDate ? formatPortalDate(eventDate) : portalName} · {countLabel}
             </p>
           </div>
           {photos.length > 0 && (

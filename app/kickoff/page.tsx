@@ -1,3 +1,4 @@
+import PortalName from '@/components/PortalName';
 import { createClient } from '@/lib/supabase/server';
 import Link from 'next/link';
 import { Trophy, Users, Calendar, Award } from 'lucide-react';
@@ -43,9 +44,9 @@ export default async function KickoffPage() {
         <nav className="bg-white shadow-sm">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex justify-between h-16 items-center">
-              <Link href="/" className="text-2xl font-bold text-blue-600">IIChE AVVU SC</Link>
+              <Link href="/" className="text-2xl font-bold text-blue-600"><PortalName /></Link>
               <div className="flex gap-4">
-                <Link href="/committees" className="text-gray-700 hover:text-blue-600">Committees</Link>
+                <Link href="/committees" className="text-gray-700 hover:text-blue-600">Wings</Link>
                 <Link href="/events" className="text-gray-700 hover:text-blue-600">Events</Link>
                 <Link href="/kickoff" className="text-blue-600 font-medium">Kickoff</Link>
                 <Link href="/login" className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700">Login</Link>
@@ -129,9 +130,9 @@ export default async function KickoffPage() {
       <nav className="bg-white shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between h-16 items-center">
-            <Link href="/" className="text-2xl font-bold text-blue-600">IIChE AVVU SC</Link>
+            <Link href="/" className="text-2xl font-bold text-blue-600"><PortalName /></Link>
             <div className="flex gap-4">
-              <Link href="/committees" className="text-gray-700 hover:text-blue-600">Committees</Link>
+              <Link href="/committees" className="text-gray-700 hover:text-blue-600">Wings</Link>
               <Link href="/events" className="text-gray-700 hover:text-blue-600">Events</Link>
               <Link href="/kickoff" className="text-blue-600 font-medium">Kickoff</Link>
               <Link href="/login" className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700">Login</Link>
@@ -147,7 +148,7 @@ export default async function KickoffPage() {
           <div className="inline-block bg-green-100 text-green-800 px-6 py-3 rounded-full text-lg font-semibold mb-4 animate-pulse">
             🔴 LIVE - Tournament Active
           </div>
-          <p className="text-xl text-gray-600">Annual Football Championship - IIChE AVVU SC</p>
+          <p className="text-xl text-gray-600">Annual Football Championship - <PortalName /></p>
         </div>
 
         <div className="grid md:grid-cols-3 gap-6 mb-12">

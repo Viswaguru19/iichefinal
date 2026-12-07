@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import { useRouter } from 'next/navigation';
 import { FileText, Upload, Download } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { isDocumentationWing } from '@/lib/chapter';
 
 export default function ReportsPage() {
   const [reports, setReports] = useState<any[]>([]);
@@ -36,7 +37,7 @@ export default function ReportsPage() {
       .eq('user_id', user.id)
       .single();
 
-    setCanUpload((membership as any)?.committees?.name === 'Editorial Committee');
+    setCanUpload(isDocumentationWing((membership as any)?.committees?.name));
 
     const { data: reportsData } = await supabase
       .from('event_reports')

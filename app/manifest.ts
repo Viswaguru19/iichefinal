@@ -7,9 +7,9 @@ export const dynamic = 'force-dynamic';
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: '/portal',
-    name: 'IIChE',
-    short_name: 'IIChE',
-    description: 'IIChE AVVU SC portal — events, forms, attendance, and committee workflows.',
+    name: 'AIChE and IIChE AVVU SC',
+    short_name: 'AIChE and IIChE AVVU SC',
+    description: 'AIChE and IIChE AVVU SC portal — events, forms, attendance, and wing workflows.',
     start_url: '/dashboard',
     scope: '/dashboard',
     display: 'standalone',

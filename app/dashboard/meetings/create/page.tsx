@@ -40,7 +40,7 @@ export default function CreateMeetingPage() {
   }, []);
 
   async function fetchCommittees() {
-    const { data } = await supabase.from('committees').select('id, name').order('name');
+    const { data } = await supabase.from('committees').select('id, name').eq('active', true).order('name');
     setCommittees(data || []);
   }
 

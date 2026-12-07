@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useRouter } from 'next/navigation';
+import { usePortalName } from '@/components/PortalName';
 import NotionProgressBar from '@/components/events/NotionProgressBar';
 import { Clock, Camera, FileText, Download, X, ChevronLeft, ChevronRight, Paperclip, MessageSquare, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -18,6 +19,7 @@ import EventPhotosDropZone from '@/components/events/EventPhotosDropZone';
 export const dynamic = 'force-dynamic';
 
 export default function EventProgressPage() {
+  const portalName = usePortalName();
   const [events, setEvents] = useState<any[]>([]);
   const [selectedEvent, setSelectedEvent] = useState<any>(null);
   const [tasks, setTasks] = useState<any[]>([]);
@@ -115,6 +117,7 @@ export default function EventProgressPage() {
       .from('committees')
       .select('id, name')
       .eq('type', 'regular')
+      .eq('active', true)
       .order('name');
     setCommittees(comms || []);
   }
@@ -274,7 +277,7 @@ ${t.description ? `- **Description:** ${t.description}` : ''}
 ${reportAdditionalDetails ? `## Additional Details\n${reportAdditionalDetails}` : ''}
 
 ---
-*Report generated on ${formatPortalDate(new Date())} by IIChE AVVU SC*`;
+*Report generated on ${formatPortalDate(new Date())} by ${portalName}*`;
 
       const { error } = await supabase.from('event_reports').insert({
         event_id: selectedEvent.id,

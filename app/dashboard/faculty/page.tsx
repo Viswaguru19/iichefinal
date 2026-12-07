@@ -212,7 +212,8 @@ export default function FacultyDashboard() {
         const { data: committees } = await supabase
             .from('committees')
             .select('id, name')
-            .eq('type', 'regular');
+            .eq('type', 'regular')
+            .eq('active', true);
 
         if (!committees) return;
 

@@ -54,7 +54,7 @@ export async function POST(request: Request) {
       profile.email,
       'Your IIChE portal temporary password',
       `<p>Hi ${name},</p>
-<p>Here is a temporary password for the IIChE AVVU SC portal:</p>
+<p>Here is a temporary password for the AIChE and IIChE AVVU SC portal:</p>
 <p style="font-size:18px;font-weight:700;letter-spacing:0.04em">${tempPassword}</p>
 <p>1. Sign in at <a href="${loginUrl}">${loginUrl}</a> with your email or username and this temporary password.</p>
 <p>2. You will be asked to choose a new password immediately. That new password is the one to use next time.</p>

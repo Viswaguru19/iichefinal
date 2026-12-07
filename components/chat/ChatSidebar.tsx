@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Search, ArrowLeft, Users, MessageSquare, Plus, LayoutDashboard, Trash2, Sun, Moon, Pin, PinOff } from 'lucide-react';
 import type { ChatItem, UserProfile } from '@/components/chat/types';
 import DynamicLogo from '@/components/DynamicLogo';
+import PortalName from '@/components/PortalName';
 import { chatPinKey } from '@/lib/chat-pins';
 
 interface Props {
@@ -83,7 +84,7 @@ export default function ChatSidebar({
             <DynamicLogo width={30} height={30} />
           </div>
           <div className="min-w-0">
-            <h1 className="text-base sm:text-lg font-semibold text-white truncate leading-tight">IIChE Chat</h1>
+            <h1 className="text-base sm:text-lg font-semibold text-white truncate leading-tight"><PortalName /></h1>
             <p className="text-[10px] text-gray-400 truncate">Messages & groups</p>
           </div>
         </div>

@@ -39,6 +39,7 @@ import {
 import { useWebRTC, userIdFromPeerId, type PeerState } from '@/hooks/useWebRTC';
 import type { ChatMessage, RoomControlPayload, RoomParticipant, SendChatPayload } from '@/hooks/useWebRTC';
 import DynamicLogo from '@/components/DynamicLogo';
+import PortalName from '@/components/PortalName';
 import { formatPortalDate } from '@/lib/portal-date';
 import {
     applyAudioOutputToElement,
@@ -1943,7 +1944,7 @@ export default function MeetingRoomPage() {
                         <div className="min-w-0">
                             <h1 className="truncate text-sm font-semibold text-white">{meeting.title ?? 'Meeting'}</h1>
                             <p className="hidden text-[11px] text-white/45 sm:block">
-                                IIChE AVVU SC · {formatDurationSeconds(meetingSessionDisplaySec)}
+                                <PortalName /> · {formatDurationSeconds(meetingSessionDisplaySec)}
                             </p>
                         </div>
                         {isScreenSharing ? (
@@ -3329,7 +3330,7 @@ function MeetingDetailsPanel({
             <div className="rounded-xl border border-sky-400/25 bg-sky-500/10 p-3">
                 <div className="flex items-center gap-2 mb-2">
                     <DynamicLogo width={20} height={20} />
-                    <p className="text-sky-100 text-xs font-semibold">IIChE AVVU SC</p>
+                    <p className="text-sky-100 text-xs font-semibold"><PortalName /></p>
                 </div>
                 <p className="text-white/80 text-xs">Fueled by Passion, Driven by Students</p>
             </div>

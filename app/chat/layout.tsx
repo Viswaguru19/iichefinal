@@ -7,7 +7,7 @@ import { buildChatMetadataIcons } from '@/lib/pwa-icons';
 
 export const metadata: Metadata = {
   title: 'IIChE Chat',
-  description: 'IIChE AVVU SC messaging — direct and group chats.',
+  description: 'AIChE and IIChE AVVU SC messaging — direct and group chats.',
   applicationName: 'IIChE Chat',
   manifest: '/chat/manifest.webmanifest',
   appleWebApp: {

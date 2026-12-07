@@ -5,6 +5,7 @@ import InstallAppPrompt from '@/components/InstallAppPrompt';
 import DemoModeBanner from '@/components/DemoModeBanner';
 import WinnerCelebration from '@/components/election/WinnerCelebration';
 import IicheAiLauncher from '@/components/iiche-ai/IicheAiLauncher';
+import DashboardShell from '@/components/dashboard/DashboardShell';
 
 /**
  * Sync layout — no per-navigation server logo fetch (was a major delay with force-dynamic).
@@ -16,7 +17,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <ServiceWorkerRegistrar />
       <PortalPresenceProvider>
         <DemoModeBanner />
-        {children}
+        <DashboardShell>{children}</DashboardShell>
         <WinnerCelebration />
         <IicheAiLauncher />
         <InstallAppPrompt />

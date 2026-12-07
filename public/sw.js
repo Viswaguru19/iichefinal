@@ -1,4 +1,4 @@
-/* IIChE AVVU SC — service worker for Web Push + static asset caching */
+/* AIChE and IIChE AVVU SC — service worker for Web Push + static asset caching */
 
 const CACHE_NAME = 'iiche-portal-v3';
 const STATIC_PREFIXES = ['/icons/', '/_next/static/'];

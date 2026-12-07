@@ -12,7 +12,7 @@ export async function GET() {
     id: '/chat',
     name: 'IIChE Chat',
     short_name: 'IIChE Chat',
-    description: 'WhatsApp-style messaging for IIChE AVVU SC — DMs, groups, files, and polls.',
+    description: 'WhatsApp-style messaging for AIChE and IIChE AVVU SC — DMs, groups, files, and polls.',
     start_url: '/chat',
     scope: '/chat',
     display: 'standalone',

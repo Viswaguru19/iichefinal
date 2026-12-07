@@ -15,7 +15,7 @@ export default function DynamicLogo({
   width = 40,
   height = 40,
   className = '',
-  alt = 'IIChE AVVU SC Logo',
+  alt = 'AIChE and IIChE AVVU SC Logo',
 }: DynamicLogoProps) {
   const serverLogo = usePortalLogo();
   const [logoUrl, setLogoUrl] = useState(serverLogo || DEFAULT_PORTAL_LOGO);

@@ -51,7 +51,7 @@ export type PosterTheme = {
   subDefault?: string
 }
 
-const CHAPTER = 'IIChE AVVU Student Chapter';
+const CHAPTER = 'AIChE and IIChE AVVU SC';
 const CAMPUS = 'Amrita Vishwa Vidyapeetham';
 
 const THEMES: PosterTheme[] = [
@@ -468,7 +468,7 @@ function posterImagePrompt(input: IichePosterInput, theme: PosterTheme): string 
 
 This poster is ONLY for this event. Do not use a generic gold certificate frame or the same layout as other campus posters. Composition, photography, color, and type must match a ${theme.id} event.
 
-Brand (small, top): Indian Institute of Chemical Engineers — IIChE AVVU Student Chapter — Amrita Vishwa Vidyapeetham.
+Brand (small, top): Indian Institute of Chemical Engineers — AIChE and IIChE AVVU SC — Amrita Vishwa Vidyapeetham.
 
 Paint this copy on the poster, large and readable:
 Title: ${input.title}

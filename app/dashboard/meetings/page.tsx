@@ -37,12 +37,24 @@ export default function MeetingsPage() {
     if (!user) { router.push('/login'); return; }
     setCurrentUserId(user.id);
 
-    // Check if user is in Editorial Committee
-    const { data: editComm } = await supabase.from('committees').select('id').ilike('name', '%editorial%').single();
-    if (editComm) {
-      setEditorialCommitteeId(editComm.id);
-      const { data: membership } = await supabase.from('committee_members').select('id').eq('user_id', user.id).eq('committee_id', editComm.id).single();
-      if (membership) setIsEditorial(true);
+    const { data: docWings } = await supabase
+      .from('committees')
+      .select('id, name, active')
+      .or('name.ilike.%editorial%,name.ilike.%documentation%');
+    const documentationWing = (docWings || []).find(
+      (wing) => wing.active && String(wing.name).toLowerCase().includes('documentation'),
+    );
+    const editorialWing = (docWings || []).find((wing) => String(wing.name).toLowerCase().includes('editorial'));
+    if (documentationWing || editorialWing) {
+      setEditorialCommitteeId((documentationWing || editorialWing)!.id);
+    }
+    if (docWings?.length) {
+      const { data: memberships } = await supabase
+        .from('committee_members')
+        .select('id')
+        .eq('user_id', user.id)
+        .in('committee_id', docWings.map((wing) => wing.id));
+      if (memberships?.length) setIsEditorial(true);
     }
     // Admins/faculty can also upload minutes
     const { data: profile } = await supabase.from('profiles').select('is_admin, is_faculty, executive_role').eq('id', user.id).single();

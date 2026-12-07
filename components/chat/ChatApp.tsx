@@ -9,6 +9,7 @@ import ChatWindow from '@/components/chat/ChatWindow';
 import ProfilePanel from '@/components/chat/ProfilePanel';
 import InstallChatAppPrompt from '@/components/chat/InstallChatAppPrompt';
 import DynamicLogo from '@/components/DynamicLogo';
+import PortalName from '@/components/PortalName';
 import { AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import { groupMessagesChannelId } from '@/lib/chat-group-keys';
@@ -854,7 +855,7 @@ function ChatAppInner({ basePath = DEFAULT_BASE, chatOnly = true }: { basePath?:
                 </div>
               </div>
               <h2 className="text-2xl font-semibold bg-gradient-to-r from-white via-indigo-100 to-cyan-200 bg-clip-text text-transparent mb-2 tracking-tight">
-                IIChE Chat
+                <PortalName />
               </h2>
               <p className="text-gray-400 text-sm leading-relaxed">
                 Official chapter messaging — groups, files, polls, and read receipts for portal members.

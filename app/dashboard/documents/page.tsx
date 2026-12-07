@@ -181,7 +181,7 @@ export default function DocumentsPage() {
 
       const [{ data: userComs }, { data: allComs }] = await Promise.all([
         supabase.from('committee_members').select('committee_id').eq('user_id', user.id),
-        supabase.from('committees').select('id, name').eq('type', 'regular').order('name'),
+        supabase.from('committees').select('id, name').eq('type', 'regular').eq('active', true).order('name'),
       ]);
       setUserCommitteeIds((userComs || []).map((c: { committee_id: string }) => c.committee_id));
       setCommittees(allComs || []);

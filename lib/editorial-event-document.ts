@@ -14,13 +14,24 @@ export async function upsertEditorialEventReportDocument(
 ): Promise<{ ok: boolean; error?: string }> {
   const title = String(opts.eventTitle || '').trim() || 'Untitled event';
 
-  const { data: editComm, error: commErr } = await supabase
+  const { data: documentation } = await supabase
     .from('committees')
     .select('id')
-    .ilike('name', '%editorial%')
+    .eq('active', true)
+    .ilike('name', '%documentation%')
     .limit(1)
     .maybeSingle();
 
+  const { data: editorial, error: commErr } = documentation?.id
+    ? { data: documentation, error: null }
+    : await supabase
+        .from('committees')
+        .select('id')
+        .ilike('name', '%editorial%')
+        .limit(1)
+        .maybeSingle();
+
+  const editComm = editorial;
   if (commErr) return { ok: false, error: commErr.message };
   if (!editComm?.id) return { ok: false, error: 'Editorial Committee not found' };
 
@@ -83,12 +94,22 @@ export async function syncMissingEditorialEventReports(
   supabase: SupabaseClient,
   uploadedBy: string,
 ): Promise<number> {
-  const { data: editComm } = await supabase
+  const { data: documentation } = await supabase
     .from('committees')
     .select('id')
-    .ilike('name', '%editorial%')
+    .eq('active', true)
+    .ilike('name', '%documentation%')
     .limit(1)
     .maybeSingle();
+  const { data: editorial } = documentation?.id
+    ? { data: documentation }
+    : await supabase
+        .from('committees')
+        .select('id')
+        .ilike('name', '%editorial%')
+        .limit(1)
+        .maybeSingle();
+  const editComm = editorial;
   if (!editComm?.id) return 0;
 
   const { data: reports } = await supabase

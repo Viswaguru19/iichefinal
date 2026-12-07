@@ -51,6 +51,7 @@ export default function EditUserModal({ user, committees, onClose, onSuccess }: 
         email: newEmail,
         username: formData.get('username'),
         executive_role: executiveRole || null,
+        society: formData.get('society') === 'aiche' ? 'aiche' : 'iiche',
         role: executiveRole ? 'committee_member' : (isFaculty ? 'faculty_advisor' : 'student'),
         is_faculty: isFaculty,
       })
@@ -166,6 +167,18 @@ export default function EditUserModal({ user, committees, onClose, onSuccess }: 
             </select>
           </div>
 
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Society</label>
+            <select
+              name="society"
+              defaultValue={user.society === 'aiche' ? 'aiche' : 'iiche'}
+              className="w-full border border-gray-300 dark:border-gray-600 rounded px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+            >
+              <option value="aiche">AIChE — Executive</option>
+              <option value="iiche">IIChE — Associate</option>
+            </select>
+          </div>
+
           {/* Faculty Toggle */}
           <div className="p-3 rounded-lg bg-purple-50 border border-purple-200">
             <label className="flex items-center gap-3 cursor-pointer">
@@ -184,13 +197,13 @@ export default function EditUserModal({ user, committees, onClose, onSuccess }: 
 
           <div>
             <div className="flex items-center justify-between mb-2">
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Committees</label>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Wings</label>
               <button
                 type="button"
                 onClick={addCommittee}
                 className="text-sm text-blue-600 hover:text-blue-700"
               >
-                + Add Committee
+                + Add wing
               </button>
             </div>
             {selectedCommittees.map((sc, index) => (

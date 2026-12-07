@@ -2,6 +2,7 @@
 
 import { Users, UserCheck, Building2, Calendar, FileText, TrendingUp } from 'lucide-react';
 import Link from 'next/link';
+import PortalName from '@/components/PortalName';
 
 export default function TestAdminUIPage() {
     // Sample data
@@ -36,7 +37,7 @@ export default function TestAdminUIPage() {
                             </div>
                             <div>
                                 <h1 className="text-xl font-bold text-gray-900">Admin Dashboard</h1>
-                                <p className="text-xs text-gray-500">IIChE AVVU SC Portal</p>
+                                <p className="text-xs text-gray-500"><PortalName /> Portal</p>
                             </div>
                         </div>
                         <div className="flex items-center gap-4">

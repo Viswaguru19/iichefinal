@@ -5,6 +5,8 @@ import nextDynamic from 'next/dynamic';
 import { Crown, Send, ClipboardList, Sparkles } from 'lucide-react';
 import { canManageEcElection, electionCardCopy } from '@/lib/ec-election';
 import { canEditOtherMemberProfiles } from '@/lib/member-profile-edit';
+import { chapterHeaderName, portalRoleLabel } from '@/lib/chapter';
+import { isPortalAdmin } from '@/lib/permissions';
 import { summarizeEventParticipantCounts } from '@/lib/event-participant-groups';
 import DashboardNav from '@/components/dashboard/DashboardNav';
 import AnimatedDashboardCard from '@/components/dashboard/AnimatedDashboardCard';
@@ -21,10 +23,6 @@ const AnimatedEventProgress = nextDynamic(() => import('@/components/dashboard/A
 
 const FacultyApprovals = nextDynamic(() => import('@/components/dashboard/FacultyApprovals'), {
   loading: () => <PortalLoadingScreen fullPage={false} message="Loading approvals…" variant="home" />,
-});
-
-const PastEvents = nextDynamic(() => import('@/components/dashboard/PastEvents'), {
-  loading: () => <div className="h-40 animate-pulse rounded-xl bg-white/40" />,
 });
 
 export const dynamic = 'force-dynamic';
@@ -55,6 +53,9 @@ export default async function DashboardPage() {
     redirect('/hiring/portal');
   }
 
+  const { data: hiringGrant } = await supabase.from('hiring_editors').select('user_id').eq('user_id', user.id).maybeSingle();
+  const canAccessHiring = isPortalAdmin(profile) || !!hiringGrant;
+
   const isStudent = (profile as any).role === 'student';
   const isAdmin = ['super_admin', 'secretary'].includes((profile as any).role) || (profile as any).is_admin || (profile as any).is_faculty;
   const isExecutive = (profile as any).executive_role !== null;
@@ -65,7 +66,6 @@ export default async function DashboardPage() {
     committeesRes,
     executiveMembersRes,
     eventProposalsRes,
-    pastEventsRes,
     userMembershipsRes,
     unreadDmCountRes,
     ecElectionRes,
@@ -76,7 +76,7 @@ export default async function DashboardPage() {
       .eq('user_id', user.id)
       .neq('committee_id', '00000000-0000-0000-0000-000000000001')
       .single(),
-    supabase.from('committees').select('*').eq('type', 'regular').order('name'),
+    supabase.from('committees').select('*').eq('type', 'regular').eq('active', true).order('name'),
     supabase
       .from('committee_members')
       .select('*, profile:profiles(name, email)')
@@ -88,12 +88,6 @@ export default async function DashboardPage() {
       .in('status', ['active', 'in_progress', 'faculty_approved'])
       .order('created_at', { ascending: false })
       .limit(10),
-    supabase
-      .from('events')
-      .select('*, committees(name)')
-      .or(`status.eq.completed,and(event_date.lt.${new Date().toISOString()},status.in.(active,in_progress,faculty_approved))`)
-      .order('event_date', { ascending: false })
-      .limit(20),
     supabase.from('committee_members').select('committee_id, position, committees(name)').eq('user_id', user.id),
     supabase
       .from('direct_messages')
@@ -107,7 +101,6 @@ export default async function DashboardPage() {
   const committees = committeesRes.data;
   const executiveMembers = executiveMembersRes.data;
   const eventProposals = eventProposalsRes.data;
-  const pastEvents = pastEventsRes.data;
   const userMemberships = userMembershipsRes.data;
   const unreadDmCount = unreadDmCountRes.count ?? 0;
   const electionRow = (ecElectionRes.data || null) as {
@@ -136,7 +129,15 @@ export default async function DashboardPage() {
   // Skip expensive per-group unread counts on dashboard — DMs only keeps first paint fast
   const chatUnreadBadgeTotal = unreadDmCount;
 
-  const committeeRole = userCommittee ? `${(userCommittee as any).committees.name} ${(userCommittee as any).position === 'head' ? 'Head' : (userCommittee as any).position === 'co_head' ? 'Co-Head' : 'Member'}` : null;
+  const roleLine = portalRoleLabel(profile as any);
+  const wingTitle = userCommittee
+    ? `${(userCommittee as any).committees.name} ${(userCommittee as any).position === 'head' ? 'Head' : (userCommittee as any).position === 'co_head' ? 'Co-Head' : 'Member'}`
+    : '';
+  const committeeRole = roleLine === 'Admin' || roleLine === 'Faculty'
+    ? roleLine
+    : wingTitle
+      ? `${roleLine} · ${wingTitle}`
+      : roleLine;
 
   // Check if user can manage kickoff (admin OR Social & Environmental Committee head/co-head)
   const canEditMemberProfiles = canEditOtherMemberProfiles(profile, userMemberships);
@@ -266,6 +267,7 @@ export default async function DashboardPage() {
       <DashboardNav
         userName={profileName || 'Member'}
         userRole={String((profile as any).role ?? 'member')}
+        society={(profile as any).society}
       />
 
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 relative z-10">
@@ -275,7 +277,7 @@ export default async function DashboardPage() {
               <div className="mt-3 inline-flex items-center gap-2 bg-gradient-to-r from-amber-400 to-orange-500 text-white px-3 sm:px-4 py-1.5 sm:py-2 rounded-full shadow-lg shadow-amber-500/20 text-xs sm:text-sm max-w-full">
                 <Crown className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
                 <span className="font-bold truncate">
-                  IIChE Executive Committee - {(profile as any).executive_role?.replace('_', ' ').toUpperCase()}
+                  {chapterHeaderName((profile as any).society)} · {(profile as any).executive_role?.replaceAll('_', ' ').toUpperCase()}
                 </span>
               </div>
             )}
@@ -373,18 +375,6 @@ export default async function DashboardPage() {
           </div>
         </AnimatedSection>
 
-        <AnimatedSection delay={0.35}>
-          <div className="mb-6 sm:mb-8">
-            <div className="flex items-center justify-between gap-3 mb-3 sm:mb-4">
-              <h3 className="text-xl sm:text-2xl font-bold dashboard-section-title">Past Events</h3>
-              <Link href="/dashboard/past-events" className="text-sm font-semibold text-emerald-700 hover:text-emerald-900">
-                View all
-              </Link>
-            </div>
-            <PastEvents events={pastEvents || []} />
-          </div>
-        </AnimatedSection>
-
         {!isStudent && (
           <AnimatedSection delay={0.4}>
             <div className="grid md:grid-cols-2 gap-6 mb-8">
@@ -398,6 +388,18 @@ export default async function DashboardPage() {
                   gradientFrom="blue-600"
                   gradientTo="blue-700"
                   index={0}
+                />
+              )}
+              {canAccessHiring && (
+                <AnimatedDashboardCard
+                  href="/dashboard/hiring"
+                  iconName="Users"
+                  title="Hiring"
+                  description="2nd year wing recruitment"
+                  gradient
+                  gradientFrom="amber-500"
+                  gradientTo="orange-600"
+                  index={2}
                 />
               )}
               {canManageKickoff && (
@@ -416,6 +418,23 @@ export default async function DashboardPage() {
           </AnimatedSection>
         )}
 
+        {isStudent && canAccessHiring && (
+          <AnimatedSection delay={0.4}>
+            <div className="grid md:grid-cols-2 gap-6 mb-8">
+              <AnimatedDashboardCard
+                href="/dashboard/hiring"
+                iconName="Users"
+                title="Hiring"
+                description="2nd year wing recruitment"
+                gradient
+                gradientFrom="amber-500"
+                gradientTo="orange-600"
+                index={0}
+              />
+            </div>
+          </AnimatedSection>
+        )}
+
         {isFaculty && (
           <AnimatedSection delay={0.45}>
             <div className="mb-8">
@@ -429,7 +448,7 @@ export default async function DashboardPage() {
             <AnimatedDashboardCard
               href="/chat"
               iconName="MessageSquare"
-              title="IIChE Chat"
+              title="Chat"
               description="WhatsApp-style messages"
               gradient
               gradientFrom="green-600"
@@ -450,8 +469,8 @@ export default async function DashboardPage() {
             <AnimatedDashboardCard
               href="/committees"
               iconName="Users"
-              title="View Committees"
-              description="See all committees and members"
+              title="Wings"
+              description="See all wings and members"
               iconColor="blue-600"
               index={2}
             />
@@ -491,7 +510,7 @@ export default async function DashboardPage() {
               href="/dashboard/documents"
               iconName="Users"
               title="Documents"
-              description="Committee documents"
+              description="Wing documents"
               iconColor="indigo-600"
               index={7}
             />
@@ -501,7 +520,7 @@ export default async function DashboardPage() {
         {/* Committees Section */}
         <AnimatedSection delay={0.6}>
           <div className="mt-6 sm:mt-8">
-            <h3 className="text-xl sm:text-2xl font-bold dashboard-section-title mb-3 sm:mb-4">Our Committees</h3>
+            <h3 className="text-xl sm:text-2xl font-bold dashboard-section-title mb-3 sm:mb-4">Wings</h3>
             <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-4">
               {committees?.map((committee: any, index: number) => (
                 <AnimatedCommitteeCard key={committee.id} committee={committee} index={index} />

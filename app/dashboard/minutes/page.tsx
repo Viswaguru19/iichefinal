@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { isDocumentationWing } from '@/lib/chapter';
 import { useRouter } from 'next/navigation';
 import { FileText, Upload, Download, Calendar } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -34,7 +35,7 @@ export default function MinutesPage() {
       .eq('user_id', user.id)
       .single();
 
-    setCanUpload((membership as any)?.committees?.name === 'Editorial Committee');
+    setCanUpload(isDocumentationWing((membership as any)?.committees?.name));
 
     const { data } = await supabase
       .from('meeting_minutes')

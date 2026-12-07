@@ -120,7 +120,7 @@ export default function UserTable({ initialUsers, committees }: UserTableProps) 
               <th className="text-left py-3 px-4">Email</th>
               <th className="text-left py-3 px-4">Username</th>
               <th className="text-left py-3 px-4">Executive Role</th>
-              <th className="text-left py-3 px-4">Committees</th>
+              <th className="text-left py-3 px-4">Wings</th>
               <th className="text-left py-3 px-4">Status</th>
               <th className="text-left py-3 px-4">Actions</th>
             </tr>

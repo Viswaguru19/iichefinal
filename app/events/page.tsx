@@ -1,3 +1,4 @@
+import PortalName from '@/components/PortalName';
 import { createClient } from '@/lib/supabase/server';
 import Link from 'next/link';
 import { Calendar, MapPin } from 'lucide-react';
@@ -20,9 +21,9 @@ export default async function EventsPage() {
       <nav className="bg-white shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between h-16 items-center">
-            <Link href="/" className="text-2xl font-bold text-blue-600">IIChE AVVU SC</Link>
+            <Link href="/" className="text-2xl font-bold text-blue-600"><PortalName /></Link>
             <div className="flex gap-4">
-              <Link href="/committees" className="text-gray-700 hover:text-blue-600">Committees</Link>
+              <Link href="/committees" className="text-gray-700 hover:text-blue-600">Wings</Link>
               <Link href="/events" className="text-blue-600 font-medium">Events</Link>
               <Link href="/kickoff" className="text-gray-700 hover:text-blue-600">Kickoff</Link>
               <Link href="/login" className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700">Login</Link>

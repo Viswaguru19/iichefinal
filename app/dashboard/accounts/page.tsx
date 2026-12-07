@@ -16,6 +16,7 @@ import DateTextInput from '@/components/DateTextInput';
 import DashboardAtmosphere from '@/components/react-bits/DashboardAtmosphere';
 import GradientText from '@/components/react-bits/GradientText';
 import GsapText from '@/components/react-bits/GsapText';
+import { usePortalName } from '@/components/PortalName';
 
 interface Transaction {
   id: string;
@@ -38,6 +39,7 @@ interface Summary {
 }
 
 export default function StatementOfAccountsPage() {
+  const portalName = usePortalName();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [summary, setSummary] = useState<Summary>({ total_income: 0, total_expense: 0, balance: 0 });
   const [loading, setLoading] = useState(true);
@@ -286,7 +288,7 @@ export default function StatementOfAccountsPage() {
                 </GradientText>
               </h1>
               <GsapText
-                text="IIChE AVVU SC Student Chapter"
+                text={`${portalName} Student Chapter`}
                 as="p"
                 className="text-gray-400 text-sm mt-1"
                 split="words"

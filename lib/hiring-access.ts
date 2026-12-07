@@ -26,7 +26,7 @@ export function canManageHiringToggle(
   if (profile.is_faculty) return true;
   if (profile.executive_role) return true;
   const r = profile.role || '';
-  if (r === 'admin' || r === 'faculty_advisor' || r === 'super_admin') return true;
+  if (r === 'admin' || r === 'faculty_advisor' || r === 'super_admin' || r === 'secretary') return true;
   return userCommittees.some((c) => isSocialEnvironmentalOrHrCommittee(c.name));
 }
 

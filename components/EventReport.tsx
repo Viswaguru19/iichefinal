@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { FileText, Download, Save, Loader2, Plus, Eye, Edit, X } from 'lucide-react';
+import { usePortalName } from '@/components/PortalName';
 import toast from 'react-hot-toast';
 import {
   escapeHtml,
@@ -63,6 +64,7 @@ async function loadImageForPdf(url: string): Promise<{ dataUrl: string; format: 
 }
 
 export default function EventReport({ event, tasks, eventPhotos = [], canEdit }: EventReportProps) {
+    const portalName = usePortalName();
     const [report, setReport] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -353,7 +355,7 @@ ${report.additional_notes ? `\n5. ADDITIONAL REMARKS\n${'─'.repeat(56)}\n${rep
 
 ${'═'.repeat(56)}
 Document prepared: ${formatPortalDate(report.created_at)}
-This document is generated from the IIChE AVVU Student Chapter portal.`;
+This document is generated from the ${portalName} portal.`;
 
         const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
         const url = URL.createObjectURL(blob);

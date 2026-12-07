@@ -141,7 +141,7 @@ export async function sendEmail(to: string, subject: string, html: string, optio
     const { error } = await getResend().emails.send({
       from:
         process.env.RESEND_FROM_EMAIL ||
-        'IIChE AVVU Student Chapter <notifications@iicheavvu.in>',
+        'AIChE and IIChE AVVU SC <notifications@iicheavvu.in>',
       to,
       replyTo: options?.replyTo || process.env.RESEND_REPLY_TO || 'admin@iicheavvu.in',
       subject,

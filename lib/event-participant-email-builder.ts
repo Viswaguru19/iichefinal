@@ -51,7 +51,7 @@ We invite you to ${options.eventTitle}.${whenLine}${whereLine}
 The event poster is included in this email.
 ${extraBlock}${qrBlock}
 Regards,
-IIChE AVVU SC`;
+AIChE and IIChE AVVU SC`;
 }
 
 export function buildEventParticipantEmail(options: {
@@ -81,7 +81,7 @@ export function buildEventParticipantEmail(options: {
   return `
     <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;color:#111827;">
       <h2 style="color:#4f46e5;margin-bottom:4px;">${escapeHtml(event.title)}</h2>
-      <p style="color:#6b7280;margin-top:0;">IIChE AVVU SC — event update</p>
+      <p style="color:#6b7280;margin-top:0;">AIChE and IIChE AVVU SC — event update</p>
 
       <div style="background:#f3f4f6;padding:20px;border-radius:8px;margin:20px 0;">
         ${dateLine}
@@ -110,7 +110,7 @@ export function buildEventParticipantEmail(options: {
       }
 
       <p style="color:#6b7280;font-size:13px;margin-top:32px;">
-        IIChE AVVU Student Chapter, Amrita Vishwa Vidyapeetham, Coimbatore<br/>
+        AIChE and IIChE AVVU SC, Amrita Vishwa Vidyapeetham, Coimbatore<br/>
         This message is only for registered participants of this event.
         If it is not for you, ignore it or reply to this email.
       </p>

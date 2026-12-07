@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
-import { hasAdminAccess } from '@/lib/permissions';
+import { hasAdminAccess, isPortalAdmin } from '@/lib/permissions';
 import { Users, Calendar, Trophy, DollarSign, UserCheck, MessageSquare, FileText, Power, Settings, Image as ImageIcon, ArrowUpCircle } from 'lucide-react';
 import TestEmailCard from '@/components/TestEmailCard';
 import TestPushNotificationCard from '@/components/TestPushNotificationCard';
@@ -22,7 +22,7 @@ export default async function AdminDashboard() {
     .eq('id', user.id)
     .single();
 
-  if (!profile || !(profile as any).role || (!hasAdminAccess((profile as any).role) && !(profile as any).is_faculty)) {
+  if (!profile || !(isPortalAdmin(profile) || (profile as any).is_faculty || hasAdminAccess((profile as any).role))) {
     redirect('/dashboard');
   }
 
@@ -69,7 +69,7 @@ export default async function AdminDashboard() {
           <AdminCard href="/dashboard/admin/approvals" icon={<UserCheck />} title="User Approvals" desc="Approve & assign users" color="blue" />
           <AdminCard href="/dashboard/admin/committees" icon={<Users />} title="Edit Committees" desc="Edit committee details" color="purple" />
           <AdminCard href="/dashboard/admin/bulk-import" icon={<Users />} title="Bulk Import" desc="Import multiple users" color="indigo" />
-          <AdminCard href="/dashboard/hiring" icon={<Users />} title="Hiring Management" desc="Co-head recruitment & applications" color="yellow" />
+          <AdminCard href="/dashboard/hiring" icon={<Users />} title="Hiring Management" desc="2nd years join as IIChE Associates" color="yellow" />
           <AdminCard href="/dashboard/admin/cohead-year-transition" icon={<ArrowUpCircle />} title="Co-head → Head (yearly)" desc="Promote co-heads; reverse for tests" color="emerald" />
           <AdminCard href="/dashboard/admin/logo" icon={<ImageIcon />} title="Logo Management" desc="Upload and manage portal logo" color="pink" />
           <AdminCard href="/dashboard/admin/slideshow" icon={<ImageIcon />} title="Slideshow" desc="Manage homepage slideshow" color="teal" />

@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import toast from 'react-hot-toast';
 import Link from 'next/link';
 import DynamicLogo from '@/components/DynamicLogo';
+import PortalName from '@/components/PortalName';
 import { FlaskConical } from 'lucide-react';
 import { setDemoFlagClient } from '@/lib/demo';
 
@@ -195,7 +196,7 @@ export default function LoginPage() {
             </div>
           </div>
           <Link href="/" className="text-3xl font-bold text-blue-600">
-            IIChE AVVU SC
+            <PortalName />
           </Link>
           <p className="text-gray-600 mt-2">Welcome back</p>
         </div>

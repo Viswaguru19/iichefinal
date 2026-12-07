@@ -321,7 +321,7 @@ function allowedFieldType(type: string): string {
 
 async function findCommittee(directory: IicheAiToolCtx['directory'], name: string) {
   const q = name.trim();
-  const { data } = await directory.from('committees').select('id, name').order('name');
+  const { data } = await directory.from('committees').select('id, name').eq('active', true).order('name');
   const rows = (data || []) as { id: string; name: string }[];
   if (!q) return rows;
   const lower = q.toLowerCase();
@@ -353,7 +353,7 @@ export async function getCommitteeOfficers(ctx: IicheAiToolCtx, committeeName: s
     committees = await findCommittee(ctx.directory, committeeName);
   }
   if (!committees.length) {
-    const { data } = await ctx.directory.from('committees').select('name').order('name');
+    const { data } = await ctx.directory.from('committees').select('name').eq('active', true).order('name');
     const names = ((data || []) as { name: string }[]).map((c) => c.name).join(', ');
     return `No committee matched "${committeeName || '(blank)'}". Available: ${names || 'none'}.`;
   }

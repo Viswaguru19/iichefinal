@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
+import { usePortalName } from '@/components/PortalName';
 
 interface Slide {
     id: string;
@@ -20,6 +21,7 @@ interface HeroSlideshowProps {
 }
 
 export default function HeroSlideshow({ slides, autoPlayInterval = 5000 }: HeroSlideshowProps) {
+    const portalName = usePortalName();
     const [currentIndex, setCurrentIndex] = useState(0);
     const [isPaused, setIsPaused] = useState(false);
     const [imageError, setImageError] = useState(false);
@@ -60,7 +62,7 @@ export default function HeroSlideshow({ slides, autoPlayInterval = 5000 }: HeroS
                         animate={{ opacity: 1, y: 0 }}
                         className="text-4xl md:text-6xl font-bold mb-4"
                     >
-                        IIChE AVVU SC
+                        {portalName}
                     </motion.h1>
                     <motion.p
                         initial={{ opacity: 0, y: 20 }}

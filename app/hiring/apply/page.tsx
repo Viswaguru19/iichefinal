@@ -19,7 +19,7 @@ export default function HiringApplyPage() {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [department, setDepartment] = useState('');
-  const [yearOfStudy, setYearOfStudy] = useState('');
+  const yearOfStudy = '2nd year';
   const [resume, setResume] = useState('');
   const [coverLetter, setCoverLetter] = useState('');
   const [p1, setP1] = useState('');
@@ -65,7 +65,7 @@ export default function HiringApplyPage() {
         setEmail((prof as { email?: string }).email || '');
       }
 
-      const { data: com } = await supabase.from('committees').select('id, name').eq('type', 'regular').order('name');
+      const { data: com } = await supabase.from('committees').select('id, name').eq('type', 'regular').eq('active', true).order('name');
       setCommittees((com as Committee[]) || []);
 
       const { data: existing } = await supabase
@@ -161,10 +161,9 @@ export default function HiringApplyPage() {
         </Link>
       </nav>
       <div className="max-w-2xl mx-auto px-4 py-10">
-        <h1 className="text-3xl font-bold text-gray-900 mb-2">Co-head application</h1>
+          <h1 className="text-3xl font-bold text-gray-900 mb-2">2nd year wing application</h1>
         <p className="text-gray-600 mb-8">
-          Committees you list below can review your application and invite you for an interview. Pick three different
-          committees in order of preference.
+          This round is for second years. Pick three different wings in the order you want them.
         </p>
         <form onSubmit={submit} className="bg-white rounded-2xl shadow border border-gray-100 p-8 space-y-5">
           <div>
@@ -191,7 +190,7 @@ export default function HiringApplyPage() {
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Year of study</label>
-            <input className="w-full border rounded-lg px-3 py-2" value={yearOfStudy} onChange={(e) => setYearOfStudy(e.target.value)} />
+            <input className="w-full border rounded-lg px-3 py-2 bg-gray-50" value={yearOfStudy} readOnly />
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Resume / CV link</label>
@@ -214,25 +213,25 @@ export default function HiringApplyPage() {
             />
           </div>
           <div className="border-t border-gray-100 pt-6 space-y-3">
-            <h2 className="font-semibold text-gray-900">Committee preferences</h2>
+            <h2 className="font-semibold text-gray-900">Wing preferences</h2>
             <div>
               <label className="block text-sm text-gray-700 mb-1">First preference</label>
               <select className="w-full border rounded-lg px-3 py-2" value={p1} onChange={(e) => setP1(e.target.value)} required>
-                <option value="">Select committee</option>
+                <option value="">Select wing</option>
                 {committeeOptions}
               </select>
             </div>
             <div>
               <label className="block text-sm text-gray-700 mb-1">Second preference</label>
               <select className="w-full border rounded-lg px-3 py-2" value={p2} onChange={(e) => setP2(e.target.value)} required>
-                <option value="">Select committee</option>
+                <option value="">Select wing</option>
                 {committeeOptions}
               </select>
             </div>
             <div>
               <label className="block text-sm text-gray-700 mb-1">Third preference</label>
               <select className="w-full border rounded-lg px-3 py-2" value={p3} onChange={(e) => setP3(e.target.value)} required>
-                <option value="">Select committee</option>
+                <option value="">Select wing</option>
                 {committeeOptions}
               </select>
             </div>

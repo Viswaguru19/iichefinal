@@ -8,13 +8,13 @@ const inter = Inter({ subsets: ['latin'] });
 
 export async function generateMetadata(): Promise<Metadata> {
   return {
-    title: 'IIChE',
-    description: 'Official portal for IIChE AVVU SC - Indian Institute of Chemical Engineers',
-    applicationName: 'IIChE',
+    title: 'AIChE and IIChE AVVU SC',
+    description: 'Official portal for AIChE and IIChE AVVU SC, Amrita Vishwa Vidyapeetham, Coimbatore',
+    applicationName: 'AIChE and IIChE AVVU SC',
     manifest: '/manifest.webmanifest',
     appleWebApp: {
       capable: true,
-      title: 'IIChE',
+      title: 'AIChE and IIChE AVVU SC',
       statusBarStyle: 'black-translucent',
     },
     formatDetection: {

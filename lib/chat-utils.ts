@@ -389,7 +389,7 @@ export async function createOrganizationChat() {
     const userIds = users.map((u: { id: string }) => u.id);
 
     return createChatGroup(
-        'IIChE AVVU SC - Organization',
+        'AIChE and IIChE AVVU SC - Organization',
         'organization',
         userIds[0], // First user as creator
         undefined,

@@ -16,7 +16,7 @@ export function isGraphicsCommitteeMember(
 ): boolean {
   return (memberships || []).some((m) => {
     const name = committeeDisplayName(m.committees, m.name).toLowerCase();
-    return name.includes('graphics');
+    return name.includes('graphics') || name.includes('multimedia');
   });
 }
 

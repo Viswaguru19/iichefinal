@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { gsap } from 'gsap';
 import { useGSAP } from '@gsap/react';
 import DynamicLogo from '@/components/DynamicLogo';
+import { usePortalName } from '@/components/PortalName';
 
 gsap.registerPlugin(useGSAP);
 
@@ -36,6 +37,7 @@ export default function PortalLoadingScreen({
   className = '',
 }: PortalLoadingScreenProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const portalName = usePortalName();
   const [theme, setTheme] = useState<'dark' | 'light'>(() => readPortalTheme());
   const [progress, setProgress] = useState(12);
 
@@ -94,7 +96,16 @@ export default function PortalLoadingScreen({
           <DynamicLogo width={72} height={72} className="pl-logo-img pl-logo-lg" />
         </div>
         <p className="pl-brand-name pl-brand-name-lg">
-          <span className="pl-brand-iiche">IIChE</span> <span className="pl-brand-avvu">AVVU SC</span>
+          {portalName.endsWith('AVVU SC') && !portalName.includes(' and ') ? (
+            <>
+              <span className="pl-brand-iiche">{portalName.replace(' AVVU SC', '')}</span>{' '}
+              <span className="pl-brand-avvu">AVVU SC</span>
+            </>
+          ) : (
+            <>
+              <span className="pl-brand-iiche">AIChE and IIChE</span> <span className="pl-brand-avvu">AVVU SC</span>
+            </>
+          )}
         </p>
         <p className="pl-tagline">IGNITE · INNOVATE · INSPIRE</p>
       </div>

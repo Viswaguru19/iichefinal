@@ -8,6 +8,10 @@ import { motion } from 'framer-motion';
 import { motionTokens } from '@/lib/ui/motion';
 import AdminOnlinePresenceControls from '@/components/dashboard/AdminOnlinePresenceControls';
 import GradientText from '@/components/react-bits/GradientText';
+import { chapterHeaderName } from '@/lib/chapter';
+import { createClient } from '@/lib/supabase/client';
+import { useEffect, useState } from 'react';
+import { SidebarMenuButton } from '@/components/dashboard/DashboardShell';
 
 interface PageHeaderProps {
     title: string;
@@ -19,6 +23,17 @@ interface PageHeaderProps {
 
 export default function PageHeader({ title, showBack = true, rightContent, gradientTitle = false }: PageHeaderProps) {
     const router = useRouter();
+    const [headerName, setHeaderName] = useState('IIChE AVVU SC');
+
+    useEffect(() => {
+        const supabase = createClient();
+        supabase.auth.getUser().then(async ({ data }) => {
+            const userId = data.user?.id;
+            if (!userId) return;
+            const { data: profile } = await supabase.from('profiles').select('society').eq('id', userId).maybeSingle();
+            setHeaderName(chapterHeaderName(profile?.society));
+        });
+    }, []);
 
     return (
         <motion.nav
@@ -30,6 +45,7 @@ export default function PageHeader({ title, showBack = true, rightContent, gradi
             <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
                 <div className="flex justify-between h-[64px] sm:h-[74px] items-center gap-2 min-w-0">
                     <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 overflow-hidden">
+                        <SidebarMenuButton />
                         <Link href="/dashboard" className="flex items-center gap-2.5 group shrink-0">
                             <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl bg-white/85 border border-white/80 shadow-sm flex items-center justify-center">
                                 <DynamicLogo width={42} height={42} />
@@ -40,7 +56,7 @@ export default function PageHeader({ title, showBack = true, rightContent, gradi
                                     colors={['#0f766e', '#2563eb', '#0891b2', '#0f766e']}
                                     animationSpeed={10}
                                 >
-                                    IIChE AVVU SC
+                                    {headerName}
                                 </GradientText>
                             </span>
                         </Link>

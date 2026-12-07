@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { FileText, Download, Save, Loader2, Plus, Eye, Edit, X } from 'lucide-react';
+import { usePortalName } from '@/components/PortalName';
 import toast from 'react-hot-toast';
 import {
   escapeHtml,
@@ -19,6 +20,7 @@ interface Props {
 }
 
 export default function MeetingMinutes({ meeting, participants, canEdit }: Props) {
+  const portalName = usePortalName();
   const [minutes, setMinutes] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -158,7 +160,7 @@ RECORD OF PROCEEDINGS
 ${minutes?.content || ''}
 
 ${'═'.repeat(60)}
-Prepared via IIChE AVVU Student Chapter portal.
+Prepared via ${portalName} portal.
 Confidential — for internal chapter use unless released by the Executive Committee.`;
 
     const a = document.createElement('a');

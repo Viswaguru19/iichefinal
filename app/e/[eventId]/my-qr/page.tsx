@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation';
 import QRCode from 'qrcode';
 import toast from 'react-hot-toast';
 import { formatPortalDateTime } from '@/lib/portal-date';
+import PortalName from '@/components/PortalName';
 
 export default function MyCheckInQrPage() {
   const params = useParams();
@@ -58,7 +59,7 @@ export default function MyCheckInQrPage() {
       <nav className="bg-white border-b border-slate-200">
         <div className="max-w-lg mx-auto px-4 h-14 flex items-center justify-between">
           <Link href="/" className="font-bold text-indigo-700">
-            IIChE AVVU SC
+            <PortalName />
           </Link>
           <span className="text-xs text-slate-500">Personal check-in QR</span>
         </div>

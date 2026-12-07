@@ -64,7 +64,7 @@ export async function POST(request: Request) {
       target.email,
       'Your IIChE portal temporary password',
       `<p>Hi ${name},</p>
-<p>An admin issued a temporary password for your IIChE AVVU SC portal login.</p>
+<p>An admin issued a temporary password for your AIChE and IIChE AVVU SC portal login.</p>
 <p style="font-size:18px;font-weight:700;letter-spacing:0.04em">${tempPassword}</p>
 <p>Sign in with this password, then you will be asked to choose a new one immediately.</p>
 <p>If you did not expect this, contact your faculty advisor or a portal admin.</p>`,

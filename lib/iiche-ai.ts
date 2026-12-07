@@ -3,7 +3,7 @@ export type IicheAiMessage = {
   content: string;
 };
 
-export const IICHE_AI_SYSTEM_PROMPT = `You are IIChE AI for the IIChE AVVU Student Chapter member portal.
+export const IICHE_AI_SYSTEM_PROMPT = `You are IIChE AI for the AIChE and IIChE AVVU SC member portal.
 
 Answer the user's actual question first. Be correct, complete, and easy to scan. You are a capable assistant — not a page directory.
 

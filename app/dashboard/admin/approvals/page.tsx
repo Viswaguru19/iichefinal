@@ -28,6 +28,7 @@ export default async function UserApprovalsPage() {
   const { data: committees } = await supabase
     .from('committees')
     .select('*')
+    .eq('active', true)
     .order('name');
 
   return (

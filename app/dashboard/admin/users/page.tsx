@@ -31,6 +31,7 @@ export default async function UserManagementPage() {
   const { data: committees } = await supabase
     .from('committees')
     .select('id, name')
+    .eq('active', true)
     .order('name');
 
   const { data: committeeMemberships } = await supabase

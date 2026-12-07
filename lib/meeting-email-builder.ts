@@ -62,7 +62,7 @@ export function buildMeetingNotificationEmail(meeting: {
       ${ctaButton}
 
       <p style="color:#6b7280;font-size:13px;margin-top:32px;">
-        IIChE AVVU Student Chapter · Amrita Vishwa Vidyapeetham, Coimbatore
+        AIChE and IIChE AVVU SC · Amrita Vishwa Vidyapeetham, Coimbatore
       </p>
     </div>
   `;
@@ -82,7 +82,7 @@ export function buildMeetingNotificationText(meeting: {
   const { date, time } = formatMeetingDateParts(meeting.meeting_date);
   const isOnline = meeting.meeting_type === 'online';
   const lines = [
-    'IIChE AVVU Student Chapter — Meeting Invitation',
+    'AIChE and IIChE AVVU SC — Meeting Invitation',
     '',
     meeting.title,
     meeting.description || '',
@@ -129,7 +129,7 @@ export function buildMeetingCalendarInvite(meeting: {
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//IIChE AVVU SC//Meeting//EN',
+    'PRODID:-//AIChE and IIChE AVVU SC//Meeting//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:REQUEST',
     'BEGIN:VEVENT',

@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Mail, Phone, User, Award, Calendar, ArrowLeft } from 'lucide-react';
+import PortalName from '@/components/PortalName';
 import DashboardAtmosphere from '@/components/react-bits/DashboardAtmosphere';
 import GradientText from '@/components/react-bits/GradientText';
 import { formatPortalDate } from '@/lib/portal-date';
@@ -53,11 +54,11 @@ export default async function PublicProfilePage({ params }: { params: { id: stri
                 colors={['#0f766e', '#2563eb', '#0891b2', '#0f766e']}
                 animationSpeed={9}
               >
-                IIChE AVVU SC
+                <PortalName />
               </GradientText>
             </Link>
             <div className="flex gap-3 sm:gap-4 items-center">
-              <Link href="/committees" className="text-gray-700 hover:text-teal-700 text-sm font-medium hidden sm:inline">Committees</Link>
+              <Link href="/committees" className="text-gray-700 hover:text-teal-700 text-sm font-medium hidden sm:inline">Wings</Link>
               <Link href="/events" className="text-gray-700 hover:text-teal-700 text-sm font-medium hidden sm:inline">Events</Link>
               {isLoggedIn ? (
                 <Link href="/dashboard" className="btn-gradient-blue text-white px-4 py-2 rounded-xl text-sm font-semibold">Dashboard</Link>

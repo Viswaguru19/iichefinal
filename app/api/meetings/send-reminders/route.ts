@@ -94,7 +94,7 @@ async function sendReminder(meeting: any, timeframe: string) {
         ` : ''}
         
         <p style="color: #6b7280; font-size: 14px; margin-top: 30px;">
-          IIChE AVVU SC Student Chapter
+          AIChE and IIChE AVVU SC Student Chapter
         </p>
       </div>
     `;

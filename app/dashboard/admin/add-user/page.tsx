@@ -23,7 +23,7 @@ export default function AddUserPage() {
   }, []);
 
   async function fetchCommittees() {
-    const { data } = await supabase.from('committees').select('*').order('name');
+    const { data } = await supabase.from('committees').select('*').eq('active', true).order('name');
     setCommittees((data as any) || []);
   }
 

@@ -1,3 +1,4 @@
+import PortalName from '@/components/PortalName';
 import { createClient } from '@/lib/supabase/server';
 import Link from 'next/link';
 import { Briefcase } from 'lucide-react';
@@ -16,7 +17,7 @@ export default async function HiringPage() {
         <nav className="bg-white shadow-sm">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex justify-between h-16 items-center">
             <Link href="/" className="text-2xl font-bold text-blue-600">
-              IIChE AVVU SC
+              <PortalName />
             </Link>
             <Link href="/" className="text-gray-600 hover:text-blue-600">
               ← Home
@@ -25,7 +26,7 @@ export default async function HiringPage() {
         </nav>
         <main className="max-w-3xl mx-auto px-4 py-16 text-center">
           <Briefcase className="w-16 h-16 text-gray-400 mx-auto mb-4" />
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">Co-head hiring is closed</h1>
+          <h1 className="text-3xl font-bold text-gray-900 mb-2">2nd year hiring is closed</h1>
           <p className="text-gray-600">Check back when the chapter opens the next recruitment cycle.</p>
         </main>
       </div>
@@ -44,7 +45,7 @@ export default async function HiringPage() {
       <nav className="bg-white/90 backdrop-blur border-b border-gray-100">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-wrap justify-between gap-3 h-16 items-center">
           <Link href="/" className="text-xl font-bold text-indigo-600">
-            IIChE AVVU SC
+            <PortalName />
           </Link>
           <div className="flex items-center gap-4 text-sm">
             <Link href="/hiring/sign-up" className="text-indigo-600 font-medium">
@@ -63,10 +64,10 @@ export default async function HiringPage() {
       <main className="max-w-3xl mx-auto px-4 py-12">
         <div className="text-center mb-10">
           <Briefcase className="w-14 h-14 text-indigo-600 mx-auto mb-4" />
-          <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-3">Committee co-head recruitment</h1>
+          <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-3">2nd year wing recruitment</h1>
           <p className="text-lg text-gray-600">
-            Each year we recruit co-heads across student committees. Create a hiring-only account, then submit one
-            application with your top three committee choices. Shortlisted candidates are contacted for interviews.
+            Second years choose three wings in order of preference. A selected member joins as an IIChE Associate.
+            The next year they become an AIChE Executive.
           </p>
         </div>
 
@@ -106,8 +107,8 @@ export default async function HiringPage() {
         )}
 
         <p className="text-xs text-gray-500 text-center">
-          Hiring accounts only see your application until a committee selects you; then you get full portal access as
-          co-head.
+          Hiring accounts only see your application until a wing selects you. You then join the portal as an IIChE Associate.
+          The following year you become an AIChE Executive.
         </p>
       </main>
     </div>

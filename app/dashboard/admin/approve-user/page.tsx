@@ -37,7 +37,7 @@ function ApproveUserContent() {
 
     setUser(userData);
 
-    const { data: committeesData } = await supabase.from('committees').select('*').order('name');
+    const { data: committeesData } = await supabase.from('committees').select('*').eq('active', true).order('name');
 
     setCommittees((committeesData as any) || []);
   }

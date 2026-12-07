@@ -148,7 +148,7 @@ export default function FacultyApprovals() {
     }
 
     async function loadTaskProgress() {
-        const { data: committees } = await supabase.from('committees').select('id, name').eq('type', 'regular');
+        const { data: committees } = await supabase.from('committees').select('id, name').eq('type', 'regular').eq('active', true);
         if (!committees) return;
         const progress = await Promise.all(committees.map(async (c: { id: string; name: string }) => {
             const { count: total } = await supabase.from('tasks').select('*', { count: 'exact', head: true }).eq('assigned_to_committee_id', c.id);
