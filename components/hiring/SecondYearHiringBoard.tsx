@@ -145,43 +145,44 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
   }, [committees, questionWingId]);
 
   useEffect(() => {
-    if (slotsHydrated.current || applications.length === 0) return;
-    slotsHydrated.current = true;
-    const scheduled = applications.filter((app) => {
-      const call = app.interview_call;
-      return Boolean(call?.time) && (call?.panel === 1 || call?.panel === 2);
-    });
-    if (scheduled.length === 0) return;
-    const first = scheduled[0].interview_call;
-    if (first?.date) setCallDate(first.date);
-    if (first?.location) setCallLocation(first.location);
-    if (first?.note) setCallNote(first.note);
-    if (first?.minutes && first.minutes > 0) setMinutesPer(first.minutes);
-    const times = [...new Set(scheduled.map((app) => app.interview_call?.time || ''))].filter(Boolean).sort();
-    if (times[0]) setCallTime(times[0]);
-    setSlotRows(
-      times.map((time) => {
-        const panels: [string | null, string | null] = [null, null];
-        for (const app of scheduled) {
-          if (app.interview_call?.time !== time) continue;
-          const panel = app.interview_call?.panel;
-          if (panel === 1 || panel === 2) panels[panel - 1] = app.id;
-        }
-        return { time, panels };
-      }),
-    );
-  }, [applications]);
-
-  useEffect(() => {
-    if (!slotsHydrated.current || !/^\d{2}:\d{2}$/.test(callTime) || minutesPer < 1) return;
-    const rows = slotRowsRef.current;
-    if (rows.length === 0) return;
-    const next = rows.map((row, index) => ({ ...row, time: addMinutes(callTime, index * minutesPer) }));
-    if (next.every((row, index) => row.time === rows[index].time)) return;
-    slotRowsRef.current = next;
-    setSlotRows(next);
-    void persistSlots(next);
-  }, [callTime, minutesPer]);
+    if (slotsHydrated.current) return;
+    let cancelled = false;
+    supabase
+      .from('hiring_applications')
+      .select('id, interview_call')
+      .then(({ data }) => {
+        if (cancelled || slotsHydrated.current) return;
+        slotsHydrated.current = true;
+        const scheduled = ((data || []) as Pick<HiringApplicant, 'id' | 'interview_call'>[]).filter((app) => {
+          const call = app.interview_call;
+          const panel = Number(call?.panel);
+          return Boolean(call?.time) && (panel === 1 || panel === 2);
+        });
+        if (scheduled.length === 0) return;
+        const first = scheduled[0].interview_call;
+        if (first?.date) setCallDate(first.date);
+        if (first?.location) setCallLocation(first.location);
+        if (first?.note) setCallNote(first.note);
+        if (first?.minutes && first.minutes > 0) setMinutesPer(first.minutes);
+        const times = [...new Set(scheduled.map((app) => app.interview_call?.time || ''))].filter(Boolean).sort();
+        const start = times[0];
+        if (start) setCallTime(start);
+        setSlotRows(
+          times.map((time) => {
+            const panels: [string | null, string | null] = [null, null];
+            for (const app of scheduled) {
+              if (app.interview_call?.time !== time) continue;
+              const panel = Number(app.interview_call?.panel);
+              if (panel === 1 || panel === 2) panels[panel - 1] = app.id;
+            }
+            return { time, panels };
+          }),
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [supabase]);
 
   const ranked = useMemo(() => {
     return [...applications].sort((a, b) => {
@@ -545,10 +546,13 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
       });
     }
     const missing = Array.isArray(body.missing) ? body.missing.length : 0;
-    const failed = Array.isArray(body.failed) ? body.failed.length : 0;
+    const failedRows = Array.isArray(body.failed) ? (body.failed as { name?: string; error?: string }[]) : [];
     const parts = [`Sent ${sent} interview call${sent === 1 ? '' : 's'}. Each mail has that person's slot.`];
     if (missing) parts.push(`${missing} had no email in the application.`);
-    if (failed) parts.push(`${failed} could not be sent.`);
+    if (failedRows.length) {
+      const reason = failedRows[0]?.error ? `${failedRows[0].name}: ${failedRows[0].error}` : '';
+      parts.push(`${failedRows.length} could not be sent.${reason ? ` ${reason}` : ''}`);
+    }
     setMessage(parts.join(' '));
     onSaved();
   }
@@ -855,7 +859,17 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
             </label>
             <label className="text-xs text-gray-600">
               Starting time
-              <input type="time" className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm" value={callTime} onChange={(event) => setCallTime(event.target.value)} />
+              <input
+                type="time"
+                className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm"
+                value={callTime}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  setCallTime(next);
+                  if (!/^\d{2}:\d{2}$/.test(next) || slotRowsRef.current.length === 0) return;
+                  applySlots(slotRowsRef.current.map((row, index) => ({ ...row, time: addMinutes(next, index * minutesPer) })));
+                }}
+              />
             </label>
             <label className="text-xs text-gray-600">
               Minutes per person
@@ -865,7 +879,12 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
                 max={120}
                 className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm"
                 value={minutesPer}
-                onChange={(event) => setMinutesPer(Math.min(120, Math.max(1, Number(event.target.value) || 10)))}
+                onChange={(event) => {
+                  const next = Math.min(120, Math.max(1, Number(event.target.value) || 10));
+                  setMinutesPer(next);
+                  if (!/^\d{2}:\d{2}$/.test(callTime) || slotRowsRef.current.length === 0) return;
+                  applySlots(slotRowsRef.current.map((row, index) => ({ ...row, time: addMinutes(callTime, index * next) })));
+                }}
               />
             </label>
             <label className="text-xs text-gray-600 sm:col-span-2">
@@ -958,6 +977,7 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
           >
             {sending ? 'Sending…' : `Email ${slotRows.flatMap((row) => row.panels.filter(Boolean)).length} with their slot`}
           </button>
+          {message && <p className="text-sm text-gray-800">{message}</p>}
         </div>
       )}
       </>
