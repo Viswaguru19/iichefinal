@@ -890,7 +890,7 @@ export default function FormSubmitPage() {
               </div>
             </div>
             <h1 className="text-3xl font-extrabold text-gradient tracking-tight mb-2">{form?.title}</h1>
-            {form?.description?.trim() && <p className="text-gray-400">{form.description}</p>}
+            {form?.description?.trim() && <p className="text-gray-400 whitespace-pre-wrap">{form.description}</p>}
             {referenceDocs.length > 0 && (
               <div className="mt-4 space-y-2">
                 {referenceDocs.map((doc) => (
@@ -918,7 +918,7 @@ export default function FormSubmitPage() {
                   {currentPage.title} · page {pageIndex(formPages, currentPage.id) + 1} of {formPages.length}
                 </p>
                 {currentPage.description && (
-                  <p className="text-sm text-gray-500 mt-1">{currentPage.description}</p>
+                  <p className="text-sm text-gray-500 mt-1 whitespace-pre-wrap">{currentPage.description}</p>
                 )}
               </div>
             )}
@@ -978,7 +978,7 @@ export default function FormSubmitPage() {
                   isFeedbackNameField(field, form?.form_type) ? 'relative z-30' : 'relative z-0'
                 } ${errors[field.id] ? 'ring-2 ring-red-400/60' : ''}`}
               >
-                <label className="block text-base font-semibold text-gray-800 mb-1">
+                <label className="block text-base font-semibold text-gray-800 mb-1 whitespace-pre-wrap">
                   {field.showWhen?.option && (
                     <span className="mr-2 inline-flex items-center rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-600 align-middle">
                       If {field.showWhen.option}
@@ -987,7 +987,7 @@ export default function FormSubmitPage() {
                   {field.label || 'Untitled Question'}
                   {field.required && <span className="text-red-400 ml-1">*</span>}
                 </label>
-                {field.description && <p className="text-sm text-gray-400 mb-3">{field.description}</p>}
+                {field.description && <p className="text-sm text-gray-400 mb-3 whitespace-pre-wrap">{field.description}</p>}
 
                 {isFeedbackNameField(field, form?.form_type) && (
                   <SearchableParticipantSelect

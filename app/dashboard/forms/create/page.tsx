@@ -485,14 +485,14 @@ export default function CreateFormPage() {
                 </div>
               )}
               <h1 className="text-3xl font-extrabold text-gradient tracking-tight">{title || 'Untitled Form'}</h1>
-              {description && <p className="text-gray-400 mt-2">{description}</p>}
+              {description && <p className="text-gray-400 mt-2 whitespace-pre-wrap">{description}</p>}
               {pages.length > 1 && (
                 <div className="mt-3">
                   <p className="text-sm text-indigo-600 font-semibold">
                     {activePage.title} · page {pageIndex(pages, activePage.id) + 1} of {pages.length}
                   </p>
                   {activePage.description && (
-                    <p className="text-sm text-gray-500 mt-1">{activePage.description}</p>
+                    <p className="text-sm text-gray-500 mt-1 whitespace-pre-wrap">{activePage.description}</p>
                   )}
                 </div>
               )}
@@ -500,7 +500,7 @@ export default function CreateFormPage() {
           </motion.div>
           {editorFields.map((field, i) => (
             <motion.div key={field.id} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }} className="glass p-6 mb-1">
-              <p className="text-lg font-semibold text-gray-800 mb-3">
+              <p className="text-lg font-semibold text-gray-800 mb-3 whitespace-pre-wrap">
                 {isFollowUpField(field) && (
                   <span className="mr-2 inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 align-middle">
                     If {field.showWhen?.option}
@@ -509,7 +509,7 @@ export default function CreateFormPage() {
                 {field.label || `Question ${i + 1}`}
                 {field.required && <span className="text-red-400 ml-1">*</span>}
               </p>
-              {field.description && <p className="text-sm text-gray-400 mb-3">{field.description}</p>}
+              {field.description && <p className="text-sm text-gray-400 mb-3 whitespace-pre-wrap">{field.description}</p>}
               {field.field_type === 'text' && <div className="border-b-2 border-gray-200 py-2 text-gray-300">Short answer text</div>}
               {field.field_type === 'event_participant' && (
                 <div className="border-2 border-gray-200 rounded-xl p-2.5 text-gray-300 text-sm">
@@ -733,7 +733,7 @@ export default function CreateFormPage() {
                 <input ref={docInputRef} type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,application/pdf" className="hidden" onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void handleReferenceDocUpload(file); }} />
                 <p className="text-xs text-gray-400 -mt-2">Up to 2 documents. People filling this form can open them while they answer.</p>
                 <input type="text" value={title} onChange={e => setTitle(e.target.value)} placeholder="Form Title *" className="w-full text-2xl font-bold bg-transparent border-b-2 border-gray-200 focus:border-indigo-500 outline-none py-2 placeholder-gray-300" />
-                <input type="text" value={description} onChange={e => setDescription(e.target.value)} placeholder="Form description (optional)" className="w-full text-gray-500 bg-transparent border-b border-gray-100 focus:border-indigo-400 outline-none py-1 placeholder-gray-300" />
+                <textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="Form description (optional). Press Enter for a new line." rows={3} className="w-full text-gray-500 bg-transparent border-b border-gray-100 focus:border-indigo-400 outline-none py-1 placeholder-gray-300 resize-y" />
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Form Type</label>
@@ -799,8 +799,8 @@ export default function CreateFormPage() {
                     <div className="pt-1 text-gray-300 cursor-grab"><GripVertical className="w-5 h-5" /></div>
                     <div className="flex-1 space-y-3">
                       {/* Question label */}
-                      <div className="flex items-center gap-3">
-                        <input type="text" value={field.label} onChange={e => updateField(field.id, { label: e.target.value })} placeholder={`Question ${index + 1}`} className="flex-1 text-lg font-medium bg-transparent border-b-2 border-gray-200 focus:border-indigo-500 outline-none py-1 placeholder-gray-300" />
+                      <div className="flex items-start gap-3">
+                        <textarea value={field.label} onChange={e => updateField(field.id, { label: e.target.value })} placeholder={`Question ${index + 1}. Press Enter for a new line.`} rows={2} className="flex-1 text-lg font-medium bg-transparent border-b-2 border-gray-200 focus:border-indigo-500 outline-none py-1 placeholder-gray-300 resize-y" />
                         {followUp && (
                           <span className="shrink-0 rounded-full bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-700">
                             If {field.showWhen?.option}
@@ -814,7 +814,7 @@ export default function CreateFormPage() {
 
                       {/* Description */}
                       {isActive && (
-                        <input type="text" value={field.description} onChange={e => updateField(field.id, { description: e.target.value })} placeholder="Description / help text (optional)" className="w-full text-sm text-gray-500 bg-transparent border-b border-gray-100 focus:border-indigo-300 outline-none py-1 placeholder-gray-300" />
+                        <textarea value={field.description} onChange={e => updateField(field.id, { description: e.target.value })} placeholder="Description / help text (optional). Press Enter for a new line." rows={2} className="w-full text-sm text-gray-500 bg-transparent border-b border-gray-100 focus:border-indigo-300 outline-none py-1 placeholder-gray-300 resize-y" />
                       )}
 
                       {/* Options for choice fields */}

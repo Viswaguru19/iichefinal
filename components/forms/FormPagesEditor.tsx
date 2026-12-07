@@ -75,11 +75,12 @@ export default function FormPagesEditor({
         </div>
         <div>
           <label className="block text-xs font-medium text-gray-500 mb-1">Page note (optional)</label>
-          <input
+          <textarea
             value={active?.description || ''}
             onChange={(e) => updateActive({ description: e.target.value })}
-            placeholder="Shown at the top of this page"
-            className="w-full border border-gray-200 rounded-xl px-3 py-2 bg-white/80 text-sm"
+            placeholder="Shown at the top of this page. Press Enter for a new line."
+            rows={2}
+            className="w-full border border-gray-200 rounded-xl px-3 py-2 bg-white/80 text-sm resize-y"
           />
         </div>
       </div>
