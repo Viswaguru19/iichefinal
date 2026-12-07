@@ -166,9 +166,14 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
     });
   }, [applications, openId]);
 
-  async function saveDraft() {
+  function preferenceIds() {
+    if (!draft) return [];
+    return [draft.preference_1_id, draft.preference_2_id, draft.preference_3_id].filter(Boolean);
+  }
+
+  async function savePreferences() {
     if (!draft) return;
-    const prefs = [draft.preference_1_id, draft.preference_2_id, draft.preference_3_id].filter(Boolean);
+    const prefs = preferenceIds();
     if (new Set(prefs).size !== prefs.length) {
       setMessage('The three wing preferences have to be different.');
       return;
@@ -181,6 +186,25 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
         preference_1_id: draft.preference_1_id || null,
         preference_2_id: draft.preference_2_id || null,
         preference_3_id: draft.preference_3_id || null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', draft.id);
+    setSaving(false);
+    if (error) {
+      setMessage(error.message);
+      return;
+    }
+    setMessage('Preferences saved');
+    onSaved();
+  }
+
+  async function saveMarks() {
+    if (!draft) return;
+    setSaving(true);
+    setMessage('');
+    const { error } = await supabase
+      .from('hiring_applications')
+      .update({
         rubric: draft.rubric || {},
         committee_scores: committeeScores(draft.committee_scores),
         interview_notes: draft.interview_notes || null,
@@ -194,7 +218,7 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
       setMessage(error.message);
       return;
     }
-    setMessage('Saved');
+    setMessage('Marks saved');
     onSaved();
   }
 
@@ -717,6 +741,14 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
                   </label>
                 );
               })}
+              <button
+                type="button"
+                disabled={saving}
+                onClick={savePreferences}
+                className="px-4 py-2 rounded-xl bg-teal-700 text-white text-sm font-semibold disabled:opacity-50"
+              >
+                {saving ? 'Saving…' : 'Save preferences'}
+              </button>
             </div>
 
             <div className="mt-6 space-y-4">
@@ -856,10 +888,10 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
               <button
                 type="button"
                 disabled={saving}
-                onClick={saveDraft}
-                className="px-4 py-2 rounded-xl bg-teal-700 text-white text-sm font-semibold disabled:opacity-50"
+                onClick={saveMarks}
+                className="px-4 py-2 rounded-xl bg-white border border-gray-300 text-gray-800 text-sm font-semibold disabled:opacity-50"
               >
-                {saving ? 'Saving…' : 'Save marks and preferences'}
+                {saving ? 'Saving…' : 'Save marks'}
               </button>
             </div>
 
