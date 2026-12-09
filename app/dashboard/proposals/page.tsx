@@ -1,7 +1,7 @@
 'use client';
 
 import PortalLoadingScreen from '@/components/PortalLoadingScreen';
-import { useEffect, useState, Suspense } from 'react';
+import { useEffect, useRef, useState, Suspense } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useRouter, useSearchParams } from 'next/navigation';
 import PageHeader from '@/components/PageHeader';
@@ -19,15 +19,18 @@ import {
   executiveRoleCountsForProposalEc,
   proposalEcSatisfied,
   proposalEcProgress,
+  initialProposalStatus,
+  PROPOSAL_STAGE,
 } from '@/lib/proposal-workflow-rules';
+import { notifyCommitteeHeads, notifyEC } from '@/lib/portal-notify-helpers';
 
 const STATUS_LABELS: Record<string, string> = {
   draft: 'Draft',
-  pending_head_approval: 'Under Head Review',
-  pending_second_head_approval: 'Second Head Review',
-  review_by_cohead: 'Sent for Review (Co-Head)',
-  pending_ec_approval: 'Under EC Review',
-  rejected_by_head: 'Head Rejected',
+  review_by_cohead: 'Associate Review',
+  pending_head_approval: 'Executive Review',
+  pending_second_head_approval: 'Executive Review',
+  pending_ec_approval: 'Office Bearers Review',
+  rejected_by_head: 'Rejected by Executive',
   pending_faculty_approval: 'Under Faculty Review', faculty_approved: 'Faculty Approved (Active)',
   active: 'Active', in_progress: 'In Progress', completed: 'Completed', cancelled: 'Cancelled',
 };
@@ -43,21 +46,36 @@ const STATUS_GRADIENTS: Record<string, string> = {
   cancelled: 'from-red-500 to-rose-700',
 };
 
-const FILTERABLE_STATUSES = new Set([
+const FILTER_ORDER = [
   'all',
   'pending_head_approval',
-  'pending_second_head_approval',
-  'review_by_cohead',
   'pending_ec_approval',
   'pending_faculty_approval',
   'active',
   'cancelled',
-]);
+];
+const FILTERABLE_STATUSES = new Set(FILTER_ORDER);
+
+const REVIEW_TARGET_LABELS: Record<'cohead' | 'head' | 'ec', string> = {
+  cohead: 'Associate',
+  head: 'Executive',
+  ec: 'Office bearers',
+};
 
 /** DB may store co_head / co-head / Co-Head — normalize for comparisons. */
 function normalizeCommitteePosition(pos: string | null | undefined): string {
   if (pos == null || !String(pos).trim()) return '';
   return String(pos).trim().toLowerCase().replace(/[\s-]+/g, '_');
+}
+
+/** Open on the step this person approves; everyone else sees all proposals. */
+function defaultStatusFilter(profile: any): string {
+  if (profile?.is_faculty) return PROPOSAL_STAGE.faculty;
+  if (profile?.executive_role) return PROPOSAL_STAGE.officeBearers;
+  if (profile?.is_admin) return PROPOSAL_STAGE.faculty;
+  const positions = (profile?.committee_members || []).map((m: any) => normalizeCommitteePosition(m.position));
+  if (positions.includes('head')) return PROPOSAL_STAGE.executive;
+  return 'all';
 }
 
 function ProposalsPageClient() {
@@ -85,6 +103,7 @@ function ProposalsPageClient() {
   const [reviewNote, setReviewNote] = useState('');
   const [workflowConfig, setWorkflowConfig] = useState<any>(null);
   const [statusFilter, setStatusFilter] = useState('all');
+  const defaultFilterApplied = useRef(false);
   const supabase = createClient();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -106,10 +125,14 @@ function ProposalsPageClient() {
     if (!profile) { toast.error('Failed to load profile'); return; }
     setUserProfile(profile);
     setUserCommittees((profile as any)?.committee_members?.map((m: any) => m.committee_id) || []);
+    if (!defaultFilterApplied.current) {
+      defaultFilterApplied.current = true;
+      if (!searchParams.get('status')) setStatusFilter(defaultStatusFilter(profile));
+    }
     const { data } = await supabase
       .from('events')
       .select(
-        `*, committee:committees(name), proposer:profiles!events_proposed_by_fkey(name), head_approver:profiles!events_head_approved_by_fkey(name), second_head_approver:profiles!events_second_head_approved_by_fkey(name), faculty_approver:profiles!events_faculty_approved_by_fkey(name)`,
+        `*, committee:committees(name), proposer:profiles!events_proposed_by_fkey(name), associate_approver:profiles!events_associate_approved_by_fkey(name), head_approver:profiles!events_head_approved_by_fkey(name), faculty_approver:profiles!events_faculty_approved_by_fkey(name)`,
       )
       .order('created_at', { ascending: false });
     setProposals(data || []);
@@ -132,64 +155,56 @@ function ProposalsPageClient() {
     return normalizeProposalThresholds((data as any)?.config);
   }
 
-  async function handleHeadApprove(proposalId: string) {
+  async function handleAssociateApprove(proposal: any) {
     setLoading(true);
     try {
       const { data: { user } } = await supabase.auth.getUser();
-      const t = await fetchProposalThresholds();
-      const nextStatus = t.proposal_head_approval === 'two_heads' ? 'pending_second_head_approval' : 'pending_ec_approval';
       const { error } = await supabase
         .from('events')
         .update({
-          status: nextStatus,
-          head_approved_by: user?.id,
-          head_approved_at: new Date().toISOString(),
+          status: PROPOSAL_STAGE.executive,
+          associate_approved_by: user?.id,
+          associate_approved_at: new Date().toISOString(),
         })
-        .eq('id', proposalId);
+        .eq('id', proposal.id);
       if (error) throw error;
-      toast.success(
-        nextStatus === 'pending_second_head_approval'
-          ? 'First head recorded — waiting for second head'
-          : 'Approved! Sent to EC',
-      );
+      if (proposal.committee_id) {
+        await notifyCommitteeHeads(supabase, proposal.committee_id, {
+          type: 'proposal',
+          title: 'Proposal needs executive approval',
+          message: `"${proposal.title}" was approved by an associate and needs executive approval.`,
+          link: '/dashboard/proposals',
+          related_id: proposal.id,
+        }, ['head']);
+      }
+      toast.success('Approved — sent to executives');
       loadProposals();
     } catch (e: any) { toast.error(e.message); } finally { setLoading(false); }
   }
 
-  async function handleSecondHeadApproveToEC(proposalId: string) {
+  async function handleHeadApprove(proposal: any) {
     setLoading(true);
     try {
       const { data: { user } } = await supabase.auth.getUser();
-      const { data: ev, error: fetchErr } = await supabase
-        .from('events')
-        .select('head_approved_by, status')
-        .eq('id', proposalId)
-        .single();
-      if (fetchErr) throw fetchErr;
-      if (!ev || ev.status !== 'pending_second_head_approval') {
-        toast.error('This proposal is not waiting for a second head.');
-        return;
-      }
-      if (ev.head_approved_by && user?.id === ev.head_approved_by) {
-        toast.error('The second approval must be from a different head than the first.');
-        return;
-      }
       const { error } = await supabase
         .from('events')
         .update({
-          status: 'pending_ec_approval',
-          second_head_approved_by: user?.id,
-          second_head_approved_at: new Date().toISOString(),
+          status: PROPOSAL_STAGE.officeBearers,
+          head_approved_by: user?.id,
+          head_approved_at: new Date().toISOString(),
         })
-        .eq('id', proposalId);
+        .eq('id', proposal.id);
       if (error) throw error;
-      toast.success('Second head approved — sent to EC');
+      await notifyEC(supabase, {
+        type: 'proposal',
+        title: 'Proposal needs office bearer approval',
+        message: `"${proposal.title}" was approved by an executive and needs office bearer approval.`,
+        link: '/dashboard/proposals',
+        related_id: proposal.id,
+      });
+      toast.success('Approved — sent to office bearers');
       loadProposals();
-    } catch (e: any) {
-      toast.error(e.message);
-    } finally {
-      setLoading(false);
-    }
+    } catch (e: any) { toast.error(e.message); } finally { setLoading(false); }
   }
 
   async function handleECApprove(proposalId: string) {
@@ -200,7 +215,7 @@ function ProposalsPageClient() {
       const er = userProfile?.executive_role;
       if (!isFaculty && !isAdmin) {
         if (!executiveRoleCountsForProposalEc(er, t.proposal_ec_approval)) {
-          toast.error('Only Secretary / Associate Secretary / Joint Secretary / Associate Joint Secretary can approve at this step.');
+          toast.error('Only the Secretary, Associate Secretary, Joint Secretary or Associate Joint Secretary can approve at the office bearers step.');
           setLoading(false);
           return;
         }
@@ -218,7 +233,7 @@ function ProposalsPageClient() {
         .eq('approved', true);
       if (proposalEcSatisfied(t.proposal_ec_approval, allApprovals || [])) {
         await supabase.from('events').update({ status: 'pending_faculty_approval' }).eq('id', proposalId);
-        toast.success('EC complete! Sent to Faculty.');
+        toast.success('Office bearers approved — sent to faculty.');
       } else {
         const prog = proposalEcProgress(t.proposal_ec_approval, allApprovals || []);
         toast.success(`Recorded (${prog.done}/${prog.total} requirement slots filled)`);
@@ -243,10 +258,7 @@ function ProposalsPageClient() {
         (m: any) => m.committee_id === selectedProposal.committee_id && normalizeCommitteePosition(m.position) === 'head',
       );
       const updateData: any = { rejection_reason: rejectionReason };
-      if (
-        isHead &&
-        (selectedProposal.status === 'pending_head_approval' || selectedProposal.status === 'pending_second_head_approval')
-      ) {
+      if (isHead && selectedProposal.status === PROPOSAL_STAGE.executive) {
         updateData.status = 'rejected_by_head';
         updateData.head_rejection_reason = rejectionReason;
         updateData.head_rejected_at = new Date().toISOString();
@@ -296,7 +308,7 @@ function ProposalsPageClient() {
         })
         .eq('id', selectedProposal.id);
       if (sendErr) throw sendErr;
-      toast.success(`Sent to ${reviewTarget === 'cohead' ? 'Co-Head' : reviewTarget === 'head' ? 'Head' : 'EC'}`);
+      toast.success(`Sent to ${REVIEW_TARGET_LABELS[reviewTarget]}`);
       setShowSendReviewModal(false); setSelectedProposal(null); setReviewNote(''); loadProposals();
     } catch (e: any) { toast.error(e.message); } finally { setLoading(false); }
   }
@@ -310,11 +322,6 @@ function ProposalsPageClient() {
       userProfile?.committee_members?.find((m: any) => m.committee_id === committeeId)?.position as string | undefined,
     );
 
-  const isCommitteeHead = (committeeId: string) =>
-    !!userProfile?.committee_members?.some(
-      (m: any) => m.committee_id === committeeId && normalizeCommitteePosition(m.position) === 'head',
-    );
-
   const canApproveAsHead = (p: any) => {
     if (isFaculty || isAdmin) return p.status === 'pending_head_approval';
     if (!userCommittees.includes(p.committee_id)) return false;
@@ -322,32 +329,13 @@ function ProposalsPageClient() {
     return normalizeCommitteePosition(m?.position) === 'head' && p.status === 'pending_head_approval';
   };
 
-  /** Co-head (or faculty/admin) can edit while proposal is in co-head review — same as head’s “Review & Edit” for pending_head. */
-  const canReviewEditAsCoHead = (p: any) => {
-    if (p.status !== 'review_by_cohead') return false;
+  const canApproveAsAssociate = (p: any) => {
+    if (p.status !== PROPOSAL_STAGE.associate) return false;
     if (isFaculty || isAdmin) return true;
-    if (!userCommittees.includes(p.committee_id)) return false;
     return committeeRole(p.committee_id) === 'co_head';
   };
 
   const proposalThresholds = normalizeProposalThresholds(workflowConfig as any);
-
-  /** Two-heads workflow: waiting for second head — committee heads (or faculty/admin) can review/edit. */
-  const canReviewEditWhileSecondHead = (p: any) => {
-    if (p.status !== 'pending_second_head_approval') return false;
-    if (isFaculty || isAdmin) return true;
-    if (!userCommittees.includes(p.committee_id)) return false;
-    return isCommitteeHead(p.committee_id);
-  };
-
-  /** Second approval must be a different person than the first; must be a committee head or faculty/admin. */
-  const canSecondHeadAdvanceToEc = (p: any) => {
-    if (p.status !== 'pending_second_head_approval') return false;
-    if (proposalThresholds.proposal_head_approval !== 'two_heads') return false;
-    if (p.head_approved_by && userProfile?.id === p.head_approved_by) return false;
-    if (isFaculty || isAdmin) return true;
-    return isCommitteeHead(p.committee_id);
-  };
 
   const canApproveAsEC = (p: any) => {
     if (p.status === 'rejected_by_head') return isFaculty || isAdmin || isEC;
@@ -363,16 +351,14 @@ function ProposalsPageClient() {
   const canApproveAsFaculty = (p: any) => (isFaculty || isAdmin) && p.status === 'pending_faculty_approval';
   const canResubmitOwn = (p: any) => {
     const mine = p.proposed_by === userProfile?.id || p.created_by === userProfile?.id;
-    return mine && ['rejected_by_head', 'review_by_cohead', 'pending_second_head_approval', 'cancelled'].includes(p.status);
+    return mine && ['rejected_by_head', 'cancelled'].includes(p.status);
   };
-  const getResubmitStatus = () => {
-    const isFacultyOrAdmin = !!(userProfile?.is_faculty || userProfile?.is_admin);
-    const isExecutiveMember = !!(userProfile?.executive_role);
-    if (isFacultyOrAdmin) return 'active';
-    if (isExecutiveMember) return 'pending_faculty_approval';
-    // Same as new proposals: head review first, not EC.
-    return 'pending_head_approval';
-  };
+  const getResubmitStatus = (p: any) =>
+    initialProposalStatus({
+      isFacultyOrAdmin: isFaculty || isAdmin,
+      isOfficeBearer: isEC,
+      wingPosition: committeeRole(p.committee_id),
+    });
   const canCancelEvent = (p: any) =>
     ['active', 'faculty_approved', 'in_progress'].includes(p.status) && (isFaculty || isAdmin || isEC);
   const canChangeDate = (p: any) => p.status !== 'cancelled' && p.status !== 'completed' && (isFaculty || isAdmin || isEC || userCommittees.includes(p.committee_id));
@@ -388,11 +374,9 @@ function ProposalsPageClient() {
   };
   const hasECApproved = (p: any) => (ecApprovals[p.id] || []).some((a: any) => a.user_id === userProfile?.id && a.approved);
   const getReviewTargets = (p: any) => {
-    const t: { value: 'cohead' | 'head' | 'ec'; label: string }[] = [];
-    if (isFaculty || isAdmin) { t.push({ value: 'cohead', label: 'Co-Head' }, { value: 'head', label: 'Head' }, { value: 'ec', label: 'EC' }); }
-    else if (isEC) { t.push({ value: 'head', label: 'Head' }); }
-    else { t.push({ value: 'cohead', label: 'Co-Head' }); }
-    return t;
+    const values: ('cohead' | 'head' | 'ec')[] =
+      isFaculty || isAdmin ? ['cohead', 'head', 'ec'] : isEC ? ['head'] : ['cohead'];
+    return values.map((value) => ({ value, label: REVIEW_TARGET_LABELS[value] }));
   };
 
   const filtered = statusFilter === 'all' ? proposals : proposals.filter(p => p.status === statusFilter);
@@ -411,7 +395,7 @@ function ProposalsPageClient() {
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
           className="premium-card rounded-2xl p-4 mb-6 flex items-center gap-4 flex-wrap">
           <Filter className="w-5 h-5 text-indigo-400" />
-          {['all', 'pending_head_approval', 'pending_second_head_approval', 'review_by_cohead', 'pending_ec_approval', 'pending_faculty_approval', 'active', 'cancelled'].map(s => (
+          {FILTER_ORDER.map(s => (
             <motion.button key={s} whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
               onClick={() => setStatusFilter(s)}
               className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${statusFilter === s
@@ -489,13 +473,12 @@ function ProposalsPageClient() {
                     </div>
                   )}
 
-                  {/* EC Progress */}
                   {proposal.status === 'pending_ec_approval' && (
                     <div className="mb-4 p-4 rounded-xl bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200/50 relative z-10">
                       <div className="flex items-center gap-2 mb-2">
                         <Users className="w-4 h-4 text-indigo-500" />
                         <span className="font-semibold text-indigo-800 text-sm">
-                          EC progress: {ecProg.done}/{ecProg.total}
+                          Office bearers: {ecProg.done}/{ecProg.total}
                           {proposalThresholds.proposal_ec_approval === 'tiered_pair'
                             ? ' (need sec. tier + joint tier)'
                             : ' (any one sec./joint sec. role)'}
@@ -515,34 +498,33 @@ function ProposalsPageClient() {
                     </div>
                   )}
 
-                  {/* Approval History — show EC & faculty approver names for committee heads and everyone */}
-                  {(proposal.head_approved_by ||
-                    proposal.second_head_approved_by ||
+                  {(proposal.associate_approved_by ||
+                    proposal.head_approved_by ||
                     approvedRows.length > 0 ||
                     proposal.faculty_approved_by) && (
                     <div className="mb-4 p-3 rounded-xl bg-gray-50/80 relative z-10">
                       <p className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Approval Trail</p>
                       <div className="space-y-1.5">
+                        {proposal.associate_approved_by && (
+                          <div className="flex items-center gap-2 text-sm">
+                            <div className="w-5 h-5 rounded-full bg-gradient-to-br from-violet-400 to-purple-600 flex items-center justify-center shrink-0">
+                              <CheckCircle className="w-3 h-3 text-white" />
+                            </div>
+                            <span className="text-gray-600">
+                              Associate:{' '}
+                              {proposal.associate_approver?.name ||
+                                profilesMap[proposal.associate_approved_by]?.name ||
+                                '—'}
+                            </span>
+                          </div>
+                        )}
                         {proposal.head_approved_by && (
                           <div className="flex items-center gap-2 text-sm">
                             <div className="w-5 h-5 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center shrink-0">
                               <CheckCircle className="w-3 h-3 text-white" />
                             </div>
                             <span className="text-gray-600">
-                              Head (1st): {proposal.head_approver?.name || profilesMap[proposal.head_approved_by]?.name || '—'}
-                            </span>
-                          </div>
-                        )}
-                        {proposal.second_head_approved_by && (
-                          <div className="flex items-center gap-2 text-sm">
-                            <div className="w-5 h-5 rounded-full bg-gradient-to-br from-orange-400 to-rose-500 flex items-center justify-center shrink-0">
-                              <CheckCircle className="w-3 h-3 text-white" />
-                            </div>
-                            <span className="text-gray-600">
-                              Head (2nd):{' '}
-                              {proposal.second_head_approver?.name ||
-                                profilesMap[proposal.second_head_approved_by]?.name ||
-                                '—'}
+                              Executive: {proposal.head_approver?.name || profilesMap[proposal.head_approved_by]?.name || '—'}
                             </span>
                           </div>
                         )}
@@ -553,7 +535,7 @@ function ProposalsPageClient() {
                             </div>
                             <div className="text-gray-600 min-w-0">
                               <span className="font-medium text-gray-700">
-                                EC ({ecProg.done}/{ecProg.total} slots
+                                Office bearers ({ecProg.done}/{ecProg.total} slots
                                 {proposalThresholds.proposal_ec_approval === 'tiered_pair' ? ', sec. + joint' : ''})
                               </span>
                               <span className="text-gray-500"> — </span>
@@ -592,10 +574,9 @@ function ProposalsPageClient() {
                     </div>
                   )}
 
-                  {/* Head rejection for EC */}
                   {proposal.status === 'rejected_by_head' && (isEC || isFaculty || isAdmin) && proposal.head_rejection_reason && (
                     <div className="mb-4 p-3 rounded-xl bg-gradient-to-r from-red-50 to-orange-50 border border-red-200/50 relative z-10">
-                      <div className="flex items-center gap-2"><AlertTriangle className="w-4 h-4 text-red-500" /><span className="text-xs font-bold text-red-700">Head Rejected</span></div>
+                      <div className="flex items-center gap-2"><AlertTriangle className="w-4 h-4 text-red-500" /><span className="text-xs font-bold text-red-700">Rejected by Executive</span></div>
                       <p className="text-sm text-red-500 mt-1">{proposal.head_rejection_reason}</p>
                     </div>
                   )}
@@ -607,24 +588,18 @@ function ProposalsPageClient() {
                   {/* ACTION BUTTONS */}
                   <div className="flex flex-wrap gap-2 mt-4 relative z-10">
                     {/* Remind button for pending proposals */}
-                    {['pending_head_approval', 'pending_second_head_approval', 'pending_ec_approval', 'pending_faculty_approval', 'review_by_cohead'].includes(proposal.status) && (
+                    {['pending_head_approval', 'pending_ec_approval', 'pending_faculty_approval', 'review_by_cohead'].includes(proposal.status) && (
                       <ReminderButton entityId={proposal.id} entityType="approval" />
                     )}
-                    {canApproveAsHead(proposal) && (<>
+                    {canApproveAsAssociate(proposal) && (<>
                       <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={() => { setEditResubmitTarget(null); setSelectedProposal(proposal); setShowEditModal(true); }} disabled={loading} className="btn-gradient-blue px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 disabled:opacity-50"><Edit className="w-4 h-4" /> Review & Edit</motion.button>
-                      <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={() => handleHeadApprove(proposal.id)} disabled={loading} className="btn-gradient-green px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 disabled:opacity-50"><CheckCircle className="w-4 h-4" />{proposalThresholds.proposal_head_approval === 'two_heads' ? 'Approve (1 of 2 heads)' : 'Approve → EC'}</motion.button>
+                      <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={() => handleAssociateApprove(proposal)} disabled={loading} className="btn-gradient-green px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 disabled:opacity-50"><CheckCircle className="w-4 h-4" /> Approve → Executive</motion.button>
                       <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={() => { setSelectedProposal(proposal); setShowRejectModal(true); }} disabled={loading} className="btn-gradient-red px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 disabled:opacity-50"><XCircle className="w-4 h-4" /> Reject</motion.button>
                     </>)}
-                    {canReviewEditAsCoHead(proposal) && !canApproveAsHead(proposal) && !canResubmitOwn(proposal) && (<>
+                    {canApproveAsHead(proposal) && (<>
                       <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={() => { setEditResubmitTarget(null); setSelectedProposal(proposal); setShowEditModal(true); }} disabled={loading} className="btn-gradient-blue px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 disabled:opacity-50"><Edit className="w-4 h-4" /> Review & Edit</motion.button>
-                      <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={() => { setEditResubmitTarget('pending_head_approval'); setSelectedProposal(proposal); setShowEditModal(true); }} disabled={loading} className="btn-gradient-purple px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 disabled:opacity-50"><RotateCcw className="w-4 h-4" /> Edit & Resubmit</motion.button>
-                    </>)}
-                    {canReviewEditWhileSecondHead(proposal) && !canApproveAsHead(proposal) && !canResubmitOwn(proposal) && (<>
-                      <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={() => { setEditResubmitTarget(null); setSelectedProposal(proposal); setShowEditModal(true); }} disabled={loading} className="btn-gradient-blue px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 disabled:opacity-50"><Edit className="w-4 h-4" /> Review & Edit</motion.button>
-                      {canSecondHeadAdvanceToEc(proposal) && (
-                        <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={() => handleSecondHeadApproveToEC(proposal.id)} disabled={loading} className="btn-gradient-green px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 disabled:opacity-50"><CheckCircle className="w-4 h-4" /> Approve (2nd head) → EC</motion.button>
-                      )}
-                      <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={() => { setEditResubmitTarget('pending_head_approval'); setSelectedProposal(proposal); setShowEditModal(true); }} disabled={loading} className="btn-gradient-purple px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 disabled:opacity-50"><RotateCcw className="w-4 h-4" /> Edit & Resubmit</motion.button>
+                      <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={() => handleHeadApprove(proposal)} disabled={loading} className="btn-gradient-green px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 disabled:opacity-50"><CheckCircle className="w-4 h-4" /> Approve → Office bearers</motion.button>
+                      <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={() => { setSelectedProposal(proposal); setShowRejectModal(true); }} disabled={loading} className="btn-gradient-red px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 disabled:opacity-50"><XCircle className="w-4 h-4" /> Reject</motion.button>
                     </>)}
                     {proposal.status === 'rejected_by_head' && canApproveAsEC(proposal) && (<>
                       <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={() => handleAcceptRejection(proposal.id)} disabled={loading} className="bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 disabled:opacity-50 transition-all"><CheckCircle className="w-4 h-4" /> Accept Rejection</motion.button>
@@ -634,7 +609,7 @@ function ProposalsPageClient() {
                       {canReviewEditAtEcOrFacultyStage(proposal) && !canResubmitOwn(proposal) && (
                         <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={() => { setEditResubmitTarget(null); setSelectedProposal(proposal); setShowEditModal(true); }} disabled={loading} className="btn-gradient-blue px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 disabled:opacity-50"><Edit className="w-4 h-4" /> Review & Edit</motion.button>
                       )}
-                      <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={() => handleECApprove(proposal.id)} disabled={loading} className="btn-gradient-blue px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 disabled:opacity-50"><Crown className="w-4 h-4" /> Approve as EC</motion.button>
+                      <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={() => handleECApprove(proposal.id)} disabled={loading} className="btn-gradient-blue px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 disabled:opacity-50"><Crown className="w-4 h-4" /> Approve as office bearer</motion.button>
                       <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={() => { setSelectedProposal(proposal); setShowRejectModal(true); }} disabled={loading} className="btn-gradient-red px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 disabled:opacity-50"><XCircle className="w-4 h-4" /> Reject</motion.button>
                     </>)}
                     {proposal.status === 'pending_ec_approval' && canApproveAsEC(proposal) && hasECApproved(proposal) && (
@@ -661,26 +636,23 @@ function ProposalsPageClient() {
                     {canChangeDate(proposal) && (
                       <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={() => { setSelectedProposal(proposal); setNewDate(''); setShowDateModal(true); }} disabled={loading} className="btn-gradient-amber px-3 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 disabled:opacity-50"><CalendarDays className="w-4 h-4" /> Date</motion.button>
                     )}
+                    {proposal.status === 'review_by_cohead' && !canApproveAsAssociate(proposal) && (
+                      <div className="flex items-center gap-2 text-gray-400 text-sm"><Clock className="w-4 h-4" /> Waiting for Associate</div>
+                    )}
                     {proposal.status === 'pending_head_approval' && !canApproveAsHead(proposal) && !canSendForReview(proposal) && (
-                      <div className="flex items-center gap-2 text-gray-400 text-sm"><Clock className="w-4 h-4" /> Waiting for Head</div>
+                      <div className="flex items-center gap-2 text-gray-400 text-sm"><Clock className="w-4 h-4" /> Waiting for Executive</div>
                     )}
                     {proposal.status === 'pending_ec_approval' && !canApproveAsEC(proposal) && !canSendForReview(proposal) && (
-                      <div className="flex items-center gap-2 text-gray-400 text-sm"><Clock className="w-4 h-4" /> Waiting for EC</div>
+                      <div className="flex items-center gap-2 text-gray-400 text-sm"><Clock className="w-4 h-4" /> Waiting for Office bearers</div>
                     )}
                     {proposal.status === 'pending_faculty_approval' && !canApproveAsFaculty(proposal) && (
                       <div className="flex items-center gap-2 text-gray-400 text-sm"><Clock className="w-4 h-4" /> Waiting for Faculty</div>
-                    )}
-                    {proposal.status === 'review_by_cohead' && !canReviewEditAsCoHead(proposal) && (
-                      <div className="flex items-center gap-2 text-violet-400 text-sm"><Clock className="w-4 h-4" /> Waiting for Co-Head review</div>
-                    )}
-                    {proposal.status === 'pending_second_head_approval' && !canReviewEditWhileSecondHead(proposal) && (
-                      <div className="flex items-center gap-2 text-orange-500 text-sm"><Clock className="w-4 h-4" /> Waiting for second head</div>
                     )}
                     {canResubmitOwn(proposal) && (
                       <motion.button
                         whileHover={{ scale: 1.04 }}
                         whileTap={{ scale: 0.96 }}
-                        onClick={() => { setEditResubmitTarget(getResubmitStatus()); setSelectedProposal(proposal); setShowEditModal(true); }}
+                        onClick={() => { setEditResubmitTarget(getResubmitStatus(proposal)); setSelectedProposal(proposal); setShowEditModal(true); }}
                         disabled={loading}
                         className="btn-gradient-purple px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 disabled:opacity-50"
                       >

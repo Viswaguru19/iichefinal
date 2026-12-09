@@ -46,12 +46,18 @@ export async function notifyFaculty(supabase: any, payload: NotifyPayload) {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function notifyCommitteeHeads(supabase: any, committeeId: string, payload: NotifyPayload) {
+export async function notifyCommitteeHeads(
+  supabase: any,
+  committeeId: string,
+  payload: NotifyPayload,
+  positions: ('head' | 'co_head')[] = ['head', 'co_head'],
+) {
+  // Only valid member_position labels: an unknown label makes Postgres reject the whole query.
   const { data: members } = await supabase
     .from('committee_members')
     .select('user_id, position')
     .eq('committee_id', committeeId)
-    .in('position', ['head', 'co-head', 'co_head', 'cohead']);
+    .in('position', positions);
   if (!members?.length) return;
   await notifyUsers(
     supabase,

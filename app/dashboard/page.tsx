@@ -2,10 +2,10 @@ import { createClient } from '@/lib/supabase/server';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import nextDynamic from 'next/dynamic';
-import { Crown, Send, ClipboardList, Sparkles, CalendarPlus } from 'lucide-react';
+import { Crown, Send, ClipboardList, CalendarPlus } from 'lucide-react';
 import { canManageEcElection, electionCardCopy, formatExecutiveRole } from '@/lib/ec-election';
 import { canEditOtherMemberProfiles } from '@/lib/member-profile-edit';
-import { chapterHeaderName, portalRoleLabel, wingRoleLabel } from '@/lib/chapter';
+import { chapterHeaderName, portalRoleBadges } from '@/lib/chapter';
 import { isCurrentOfficePost } from '@/lib/user-approval';
 import { summarizeEventParticipantCounts } from '@/lib/event-participant-groups';
 import DashboardNav from '@/components/dashboard/DashboardNav';
@@ -110,7 +110,6 @@ export default async function DashboardPage() {
       .in('status', [
         'review_by_cohead',
         'pending_head_approval',
-        'pending_second_head_approval',
         'pending_ec_approval',
         'pending_faculty_approval',
       ])
@@ -156,16 +155,6 @@ export default async function DashboardPage() {
   // Skip expensive per-group unread counts on dashboard — DMs only keeps first paint fast
   const chatUnreadBadgeTotal = unreadDmCount;
 
-  const roleLine = portalRoleLabel(profile as any);
-  const wingTitle = userCommittee
-    ? `${(userCommittee as any).committees.name} ${wingRoleLabel((userCommittee as any).position) || 'Member'}`
-    : '';
-  const committeeRole = roleLine === 'Admin' || roleLine === 'Faculty'
-    ? roleLine
-    : wingTitle
-      ? `${roleLine} · ${wingTitle}`
-      : roleLine;
-
   // Check if user can manage kickoff (admin OR Social & Environmental Committee head/co-head)
   const canEditMemberProfiles = canEditOtherMemberProfiles(profile, userMemberships);
   const canManageKickoff = isAdmin || (
@@ -177,8 +166,8 @@ export default async function DashboardPage() {
   const eventIds = (eventProposals || []).map((e: any) => e.id);
   const approverIds = [...new Set(
     (eventProposals || []).flatMap((e: any) => [
+      e.associate_approved_by,
       e.head_approved_by,
-      e.second_head_approved_by,
       e.faculty_approved_by,
     ]).filter(Boolean),
   )];
@@ -229,8 +218,8 @@ export default async function DashboardPage() {
 
   const eventsWithTasks = (eventProposals || []).map((event: any) => ({
     ...event,
+    associate_approver: approverById[event.associate_approved_by] || null,
     head_approver: approverById[event.head_approved_by] || null,
-    second_head_approver: approverById[event.second_head_approved_by] || null,
     faculty_approver: approverById[event.faculty_approved_by] || null,
     ec_approvals: ecByEvent[event.id] || [],
     tasks: tasksByEvent[event.id] || [],
@@ -289,19 +278,18 @@ export default async function DashboardPage() {
   const greetingFirst = profileName.split(/\s+/).filter(Boolean)[0] || 'there';
 
   return (
-    <div className="min-h-screen bg-mesh relative overflow-hidden">
+    <div className="min-h-screen bg-mesh relative">
       <GradientMesh className="opacity-30" fade="none" />
       <DashboardNav
         userName={profileName || 'Member'}
-        userRole={String((profile as any).role ?? 'member')}
+        roleBadges={portalRoleBadges(profile as any)}
         society={(profile as any).society}
       />
 
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 relative z-10">
-        <AnimatedSection delay={0.1}>
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 relative z-10 w-full min-w-0">
+        <AnimatedSection delay={0.05}>
           <DashboardHero
             firstName={greetingFirst}
-            roleLine={committeeRole || null}
             actions={
               <>
                 <Link href="/dashboard/proposals" className={`relative premium-panel rounded-2xl px-3 py-2 hover:shadow-xl transition-all border h-full ${openProposals.length > 0 ? 'border-indigo-400' : 'border-transparent hover:border-indigo-200'}`}>
@@ -357,9 +345,9 @@ export default async function DashboardPage() {
             }
           >
             {isExecutive && isCurrentOfficePost((profile as any).executive_role) && (
-              <div className="mt-3 inline-flex items-center gap-2 bg-gradient-to-r from-amber-400 to-orange-500 text-white px-3 sm:px-4 py-1.5 sm:py-2 rounded-full shadow-lg shadow-amber-500/20 text-xs sm:text-sm max-w-full">
+              <div className="inline-flex items-center gap-2 bg-gradient-to-r from-amber-400 to-orange-500 text-white px-3 sm:px-4 py-1.5 sm:py-2 rounded-full shadow-lg shadow-amber-500/20 text-xs sm:text-sm max-w-full">
                 <Crown className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
-                <span className="font-bold truncate">
+                <span className="font-bold">
                   {chapterHeaderName((profile as any).society)} · {formatExecutiveRole((profile as any).executive_role)}
                 </span>
               </div>
@@ -367,8 +355,21 @@ export default async function DashboardPage() {
           </DashboardHero>
         </AnimatedSection>
 
+        <AnimatedSection delay={0.1}>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-6 mb-6 sm:mb-8 items-start w-full min-w-0">
+            <section className="min-w-0 w-full space-y-3">
+              <h3 className="text-xl sm:text-2xl font-bold dashboard-section-title">Calendar</h3>
+              <ChapterCalendar embedded />
+            </section>
+            <section className="min-w-0 w-full space-y-3">
+              <h3 className="text-xl sm:text-2xl font-bold dashboard-section-title">Notice board</h3>
+              <NoticeBoard embedded />
+            </section>
+          </div>
+        </AnimatedSection>
+
         {eventsWithTasks.length > 0 && (
-          <AnimatedSection delay={0.11}>
+          <AnimatedSection delay={0.12}>
             <div className="mb-6 sm:mb-8">
               <h3 className="text-xl sm:text-2xl font-bold dashboard-section-title mb-3 sm:mb-4">Event Progress</h3>
               <div className="premium-card rounded-2xl shadow-lg p-4 sm:p-6">
@@ -378,23 +379,9 @@ export default async function DashboardPage() {
           </AnimatedSection>
         )}
 
-        <AnimatedSection delay={0.12}>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6 mb-6 sm:mb-8 items-start">
-            <section className="min-w-0 space-y-3">
-              <h3 className="text-xl sm:text-2xl font-bold dashboard-section-title">Calendar</h3>
-              <ChapterCalendar embedded />
-            </section>
-            <section className="min-w-0 space-y-3">
-              <h3 className="text-xl sm:text-2xl font-bold dashboard-section-title">Notice board</h3>
-              <NoticeBoard embedded />
-            </section>
-          </div>
-        </AnimatedSection>
-
-        {/* Quick Access: Proposals & Tasks with badges */}
+        {showElectionCard && (
         <AnimatedSection delay={0.15}>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mb-6 sm:mb-8">
-            {showElectionCard && (
+          <div className="mb-6 sm:mb-8">
               <Link href="/dashboard/election">
                 <div className="premium-panel rounded-2xl p-4 sm:p-5 hover:shadow-xl transition-all cursor-pointer group border border-transparent hover:border-amber-200">
                   <div className="flex items-center justify-between">
@@ -410,84 +397,8 @@ export default async function DashboardPage() {
                   </div>
                 </div>
               </Link>
-            )}
-            <Link href="/dashboard/ai">
-              <div className="premium-panel rounded-2xl p-4 sm:p-5 hover:shadow-xl transition-all cursor-pointer group border border-transparent hover:border-teal-200">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-teal-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-teal-500/20">
-                      <Sparkles className="w-5 h-5 text-white" />
-                    </div>
-                    <div>
-                      <h3 className="font-bold text-gray-900 group-hover:text-teal-700 transition-colors">IIChE AI</h3>
-                      <p className="text-xs text-gray-500">Research, ideas, and portal help</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </Link>
           </div>
         </AnimatedSection>
-
-        {/* Quick Access */}
-        {!isStudent && (
-          <AnimatedSection delay={0.4}>
-            <div className="grid md:grid-cols-2 gap-6 mb-8">
-              {isAdmin && (
-                <AnimatedDashboardCard
-                  href="/dashboard/admin"
-                  iconName="Users"
-                  title="Admin Panel"
-                  description="Manage committees, events, and users"
-                  gradient
-                  gradientFrom="blue-600"
-                  gradientTo="blue-700"
-                  index={0}
-                />
-              )}
-              {canAccessHiring && (
-                <AnimatedDashboardCard
-                  href="/dashboard/hiring"
-                  iconName="Users"
-                  title="Hiring"
-                  description="2nd years and AIChE executives"
-                  gradient
-                  gradientFrom="amber-500"
-                  gradientTo="orange-600"
-                  index={2}
-                />
-              )}
-              {canManageKickoff && (
-                <AnimatedDashboardCard
-                  href="/dashboard/kickoff"
-                  iconName="Trophy"
-                  title="Kickoff Control"
-                  description="Manage tournament and live scores"
-                  gradient
-                  gradientFrom="green-600"
-                  gradientTo="green-700"
-                  index={1}
-                />
-              )}
-            </div>
-          </AnimatedSection>
-        )}
-
-        {isStudent && canAccessHiring && (
-          <AnimatedSection delay={0.4}>
-            <div className="grid md:grid-cols-2 gap-6 mb-8">
-              <AnimatedDashboardCard
-                href="/dashboard/hiring"
-                iconName="Users"
-                title="Hiring"
-                description="2nd years and AIChE executives"
-                gradient
-                gradientFrom="amber-500"
-                gradientTo="orange-600"
-                index={0}
-              />
-            </div>
-          </AnimatedSection>
         )}
 
         {isFaculty && (
@@ -500,34 +411,45 @@ export default async function DashboardPage() {
 
         <AnimatedSection delay={0.5}>
           <div className="mt-6 sm:mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+            {isAdmin && (
+              <AnimatedDashboardCard
+                href="/dashboard/admin"
+                iconName="Users"
+                title="Admin Panel"
+                description="Manage committees, events, and users"
+                gradient
+                gradientFrom="blue-600"
+                gradientTo="blue-700"
+                index={0}
+              />
+            )}
             <AnimatedDashboardCard
-              href="/chat"
-              iconName="MessageSquare"
-              title="Chat"
-              description="WhatsApp-style messages"
-              gradient
-              gradientFrom="green-600"
-              gradientTo="green-700"
-              index={0}
-              badge={chatUnreadBadgeTotal}
+              href="/dashboard/accounts"
+              iconName="DollarSign"
+              title="Statement of Accounts"
+              description="View finance records"
+              iconColor="purple-600"
+              index={6}
             />
+            {!isStudent && canManageKickoff && (
+              <AnimatedDashboardCard
+                href="/dashboard/kickoff"
+                iconName="Trophy"
+                title="Kickoff Control"
+                description="Manage tournament and live scores"
+                gradient
+                gradientFrom="green-600"
+                gradientTo="green-700"
+                index={0}
+              />
+            )}
             <AnimatedDashboardCard
-              href="/dashboard/propose-event"
-              iconName="Send"
-              title="Propose Event"
-              description="Submit event proposal"
-              gradient
-              gradientFrom="purple-600"
-              gradientTo="purple-700"
-              index={1}
-            />
-            <AnimatedDashboardCard
-              href="/committees"
+              href="/dashboard/documents"
               iconName="Users"
-              title="Wings"
-              description="See all wings and members"
-              iconColor="blue-600"
-              index={2}
+              title="Documents"
+              description="Wing documents"
+              iconColor="indigo-600"
+              index={7}
             />
             <AnimatedDashboardCard
               href="/executive"
@@ -553,21 +475,28 @@ export default async function DashboardPage() {
               iconColor="yellow-600"
               index={5}
             />
+            {canAccessHiring && (
+              <AnimatedDashboardCard
+                href="/dashboard/hiring"
+                iconName="Users"
+                title="Hiring"
+                description="2nd years and AIChE executives"
+                gradient
+                gradientFrom="amber-500"
+                gradientTo="orange-600"
+                index={0}
+              />
+            )}
             <AnimatedDashboardCard
-              href="/dashboard/accounts"
-              iconName="DollarSign"
-              title="Statement of Accounts"
-              description="View finance records"
-              iconColor="purple-600"
-              index={6}
-            />
-            <AnimatedDashboardCard
-              href="/dashboard/documents"
-              iconName="Users"
-              title="Documents"
-              description="Wing documents"
-              iconColor="indigo-600"
-              index={7}
+              href="/chat"
+              iconName="MessageSquare"
+              title="Chat"
+              description="WhatsApp-style messages"
+              gradient
+              gradientFrom="green-600"
+              gradientTo="green-700"
+              index={0}
+              badge={chatUnreadBadgeTotal}
             />
           </div>
         </AnimatedSection>
@@ -604,16 +533,6 @@ export default async function DashboardPage() {
                 iconColor="green-600"
                 index={1}
               />
-              {(isExecutive || isFaculty) && (
-                <AnimatedDashboardCard
-                  href="/dashboard/events/workflow"
-                  iconName="Send"
-                  title="Event Approvals"
-                  description="Approve event proposals"
-                  iconColor="purple-600"
-                  index={2}
-                />
-              )}
               {canEditMemberProfiles && (
                 <AnimatedDashboardCard
                   href="/dashboard/member-profiles"

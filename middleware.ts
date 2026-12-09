@@ -133,6 +133,38 @@ export async function middleware(request: NextRequest) {
       },
     );
 
+    async function loadProfileFor(userId: string): Promise<ProfileGate | null> {
+      const result = await withBudget(
+        Promise.resolve(
+          supabase
+            .from('profiles')
+            .select('hiring_portal_only, approved, role')
+            .eq('id', userId)
+            .maybeSingle(),
+        ),
+      );
+      return (result?.data as ProfileGate | null) ?? null;
+    }
+
+    // The dashboard verifies with getUser, so /login must too or a dead session bounces between them forever.
+    if (path === '/login') {
+      const verified = await withBudget(supabase.auth.getUser());
+      const verifiedUser = verified?.data.user ?? null;
+      if (!verifiedUser) {
+        response.cookies.set({ name: GATE_COOKIE, value: '', path: '/', maxAge: 0 });
+        return response;
+      }
+      const p = await loadProfileFor(verifiedUser.id);
+      if (p?.hiring_portal_only) {
+        return NextResponse.redirect(new URL('/hiring/portal', request.url));
+      }
+      const dest =
+        p?.role === 'super_admin' || p?.approved === true ? '/dashboard' : '/account-pending';
+      const redirect = NextResponse.redirect(new URL(dest, request.url));
+      if (dest === '/dashboard' && p) rememberGate(redirect, verifiedUser.id);
+      return redirect;
+    }
+
     // Cookie-local session first (no Auth round-trip). Falls back to getUser only if needed.
     const sessionResult = await withBudget(supabase.auth.getSession());
     let user = sessionResult?.data.session?.user ?? null;
@@ -153,18 +185,7 @@ export async function middleware(request: NextRequest) {
 
     const gateCached = request.cookies.get(GATE_COOKIE)?.value === user.id;
 
-    async function loadProfile(): Promise<ProfileGate | null> {
-      const result = await withBudget(
-        Promise.resolve(
-          supabase
-            .from('profiles')
-            .select('hiring_portal_only, approved, role')
-            .eq('id', user!.id)
-            .maybeSingle(),
-        ),
-      );
-      return (result?.data as ProfileGate | null) ?? null;
-    }
+    const loadProfile = () => loadProfileFor(user!.id);
 
     // /account-pending
     if (path.startsWith('/account-pending')) {
@@ -195,21 +216,6 @@ export async function middleware(request: NextRequest) {
         }
         return rememberGate(response, user.id);
       }
-    }
-
-    if (path === '/login' && user) {
-      if (gateCached) {
-        return NextResponse.redirect(new URL('/dashboard', request.url));
-      }
-      const p = await loadProfile();
-      if (p?.hiring_portal_only) {
-        return NextResponse.redirect(new URL('/hiring/portal', request.url));
-      }
-      const dest =
-        p?.role === 'super_admin' || p?.approved === true ? '/dashboard' : '/account-pending';
-      const redirect = NextResponse.redirect(new URL(dest, request.url));
-      if (dest === '/dashboard' && p) rememberGate(redirect, user.id);
-      return redirect;
     }
 
     return response;

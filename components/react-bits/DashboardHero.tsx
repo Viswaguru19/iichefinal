@@ -21,9 +21,9 @@ export default function DashboardHero({
   actions,
 }: DashboardHeroProps) {
   return (
-    <div className="relative mb-6 sm:mb-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="min-w-0">
-        <h2 className="text-2xl sm:text-3xl font-bold leading-tight">
+    <div className="relative mb-6 sm:mb-8 flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h2 className="text-2xl sm:text-3xl font-bold leading-tight whitespace-nowrap">
           <span className="dashboard-hero-hi">Hi </span>
           <GradientText
             className="!mx-0 !inline-flex text-2xl sm:text-3xl font-bold"
@@ -34,19 +34,19 @@ export default function DashboardHero({
           </GradientText>
         </h2>
         {roleLine ? (
-          <p className="mt-2 text-sm sm:text-base font-medium dashboard-hero-role">{roleLine}</p>
+          <p className="text-sm sm:text-base font-medium dashboard-hero-role whitespace-nowrap">{roleLine}</p>
         ) : null}
         {children}
         <GsapText
           text={welcome}
           as="p"
-          className="dashboard-hero-welcome mt-3"
+          className="dashboard-hero-welcome"
           split="words"
           delay={0.18}
           stagger={0.04}
         />
       </div>
-      {actions ? <div className="grid grid-cols-1 min-[480px]:grid-cols-3 gap-2 w-full sm:w-auto">{actions}</div> : null}
+      {actions ? <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 w-full">{actions}</div> : null}
     </div>
   );
 }

@@ -8,14 +8,12 @@ import toast from 'react-hot-toast';
 import {
   normalizeProposalThresholds,
   type ProposalEcApprovalMode,
-  type ProposalHeadApprovalMode,
   describeProposalThresholds,
 } from '@/lib/proposal-workflow-rules';
 
 export default function WorkflowConfigPage() {
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [proposalHeadApproval, setProposalHeadApproval] = useState<ProposalHeadApprovalMode>('single_head');
   const [proposalEcApproval, setProposalEcApproval] = useState<ProposalEcApprovalMode>('any_one_secretariat');
 
   const supabase = createClient();
@@ -52,7 +50,6 @@ export default function WorkflowConfigPage() {
       .maybeSingle();
 
     const n = normalizeProposalThresholds((row as any)?.config);
-    setProposalHeadApproval(n.proposal_head_approval);
     setProposalEcApproval(n.proposal_ec_approval);
   }
 
@@ -65,7 +62,7 @@ export default function WorkflowConfigPage() {
           {
             workflow_type: 'approval_thresholds',
             config: {
-              proposal_head_approval: proposalHeadApproval,
+              proposal_head_approval: 'single_head',
               proposal_ec_approval: proposalEcApproval,
             },
           },
@@ -83,7 +80,7 @@ export default function WorkflowConfigPage() {
   if (!isSuperAdmin) return null;
 
   const summary = describeProposalThresholds({
-    proposal_head_approval: proposalHeadApproval,
+    proposal_head_approval: 'single_head',
     proposal_ec_approval: proposalEcApproval,
   });
 
@@ -105,33 +102,16 @@ export default function WorkflowConfigPage() {
 
       <div className="max-w-3xl mx-auto px-4 py-8 space-y-6">
         <p className="text-sm text-gray-600">
-          These settings apply to <strong>event proposals</strong> (head → executive committee → faculty). They do not change
-          task workflows, hiring, or committee visibility.
+          Event proposals go executive → office bearers → faculty. A proposal starts one step above whoever
+          proposed it. These settings do not change task workflows, hiring, or wing visibility.
         </p>
 
         <div className="bg-white rounded-xl shadow-lg p-6 space-y-6">
           <div>
-            <h2 className="text-lg font-bold text-gray-900 mb-1">1. Head approval for proposals</h2>
-            <p className="text-sm text-gray-600 mb-3">What must happen before an event is sent to the EC for review?</p>
-            <select
-              value={proposalHeadApproval}
-              onChange={(e) => setProposalHeadApproval(e.target.value as ProposalHeadApprovalMode)}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg"
-            >
-              <option value="single_head">
-                Any one head approval from the same committee → proposal goes straight to EC
-              </option>
-              <option value="two_heads">
-                Two committee heads must approve (two different people with the head role) before the proposal goes to EC
-              </option>
-            </select>
-          </div>
-
-          <div>
-            <h2 className="text-lg font-bold text-gray-900 mb-1">2. EC approval for proposals</h2>
+            <h2 className="text-lg font-bold text-gray-900 mb-1">Office bearer approval for proposals</h2>
             <p className="text-sm text-gray-600 mb-3">
               Only these executive roles count: Secretary, Associate Secretary, Joint Secretary, Associate Joint Secretary.
-              Treasurer and other EC roles do not count toward proposal EC approval.
+              Treasurer and other office bearer roles do not count toward this step.
             </p>
             <select
               value={proposalEcApproval}

@@ -1,7 +1,28 @@
 /**
- * Rules for event proposal approval (head → EC → faculty).
+ * Rules for event proposal approval (executive → office bearers → faculty).
  * Config is stored in workflow_config.workflow_type = 'approval_thresholds'.
  */
+
+/** DB status for each approval step. Statuses keep their legacy names. */
+export const PROPOSAL_STAGE = {
+  associate: 'review_by_cohead',
+  executive: 'pending_head_approval',
+  officeBearers: 'pending_ec_approval',
+  faculty: 'pending_faculty_approval',
+} as const;
+
+/** A proposal starts one step above whoever proposed it. */
+export function initialProposalStatus(opts: {
+  isFacultyOrAdmin: boolean;
+  isOfficeBearer: boolean;
+  wingPosition: string | null | undefined;
+}): string {
+  if (opts.isFacultyOrAdmin) return 'active';
+  if (opts.isOfficeBearer) return PROPOSAL_STAGE.faculty;
+  const pos = String(opts.wingPosition || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (pos === 'head') return PROPOSAL_STAGE.officeBearers;
+  return PROPOSAL_STAGE.executive;
+}
 
 export type ProposalHeadApprovalMode = 'single_head' | 'two_heads';
 
@@ -19,13 +40,8 @@ export type NormalizedProposalThresholds = {
 
 export function normalizeProposalThresholds(raw: Record<string, unknown> | null | undefined): NormalizedProposalThresholds {
   const r = raw || {};
-  let head = r.proposal_head_approval as string | undefined;
-  if (head === 'head_and_cohead') head = 'two_heads';
-  if (head !== 'single_head' && head !== 'two_heads') {
-    if (Number(r.head_approvals_required) === 2) head = 'two_heads';
-    else if (r.require_dual_head_approval === true) head = 'two_heads';
-    else head = 'single_head';
-  }
+  // The associate step replaced the second-head option, so one executive approval always suffices.
+  const head: ProposalHeadApprovalMode = 'single_head';
 
   let ec = r.proposal_ec_approval as ProposalEcApprovalMode | undefined;
   if (ec !== 'any_one_secretariat' && ec !== 'tiered_pair') {
@@ -34,7 +50,7 @@ export function normalizeProposalThresholds(raw: Record<string, unknown> | null 
     else ec = 'any_one_secretariat';
   }
 
-  return { proposal_head_approval: head as ProposalHeadApprovalMode, proposal_ec_approval: ec };
+  return { proposal_head_approval: head, proposal_ec_approval: ec };
 }
 
 export function executiveRoleCountsForProposalEc(
@@ -80,13 +96,10 @@ export function proposalEcProgress(mode: ProposalEcApprovalMode, approvals: EcAp
 
 export function describeProposalThresholds(c: NormalizedProposalThresholds): { head: string; ec: string } {
   return {
-    head:
-      c.proposal_head_approval === 'two_heads'
-        ? 'Two different committee heads must approve before EC'
-        : 'Any one committee head approval sends the proposal to EC',
+    head: 'An executive of the wing approves and sends it to the office bearers',
     ec:
       c.proposal_ec_approval === 'tiered_pair'
-        ? 'EC: one approver from Secretary / Associate Secretary and one from Joint / Associate Joint Secretary'
-        : 'EC: any one approval from Secretary, Associate Secretary, Joint Secretary, or Associate Joint Secretary',
+        ? 'Office bearers: one approver from Secretary / Associate Secretary and one from Joint / Associate Joint Secretary'
+        : 'Office bearers: any one approval from Secretary, Associate Secretary, Joint Secretary, or Associate Joint Secretary',
   };
 }

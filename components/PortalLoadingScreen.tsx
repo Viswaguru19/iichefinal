@@ -85,7 +85,7 @@ export default function PortalLoadingScreen({
         );
       }
     },
-    { scope: rootRef, dependencies: [theme] },
+    { scope: rootRef },
   );
 
   const body = (

@@ -33,6 +33,24 @@ export function portalRoleLabel(person?: {
   return societyLabel(person?.society);
 }
 
+/** Portal role badges for the header. Faculty are not chapter members. */
+export function portalRoleBadges(person?: {
+  society?: string | null;
+  is_faculty?: boolean | null;
+  is_admin?: boolean | null;
+  admin_from_office?: boolean | null;
+  role?: string | null;
+} | null): string[] {
+  const role = String(person?.role || '').toLowerCase();
+  const isFaculty = !!person?.is_faculty || role === 'faculty' || role === 'faculty_advisor';
+  if (isFaculty) return ['Faculty'];
+  const badges = [String(person?.society || '').toLowerCase() === 'aiche' ? 'Executive' : 'Associate'];
+  // President and Vice President get admin from their post; the badge is for appointed admins.
+  const appointedAdmin = (!!person?.is_admin && !person?.admin_from_office) || role === 'super_admin' || role === 'admin';
+  if (appointedAdmin) badges.push('Admin');
+  return badges;
+}
+
 export function isDocumentationWing(name?: string | null): boolean {
   const n = String(name || '').toLowerCase();
   return n.includes('editorial') || n.includes('documentation');

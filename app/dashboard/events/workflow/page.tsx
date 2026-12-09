@@ -9,7 +9,7 @@ import PageHeader from '@/components/PageHeader';
 import DashboardAtmosphere from '@/components/react-bits/DashboardAtmosphere';
 import ReminderButton from '@/components/ReminderButton';
 import StatusIndicator from '@/components/StatusIndicator';
-import { CheckCircle, Clock, XCircle, AlertCircle, Crown, Send, Sparkles, Edit } from 'lucide-react';
+import { CheckCircle, Clock, XCircle, AlertCircle, Crown, Sparkles, Edit } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { formatPortalDate } from '@/lib/portal-date';
 import {
@@ -17,7 +17,9 @@ import {
   executiveRoleCountsForProposalEc,
   proposalEcSatisfied,
   proposalEcProgress,
+  PROPOSAL_STAGE,
 } from '@/lib/proposal-workflow-rules';
+import { notifyCommitteeHeads, notifyEC } from '@/lib/portal-notify-helpers';
 
 function normalizeCommitteePosition(pos: string | null | undefined): string {
   if (pos == null || !String(pos).trim()) return '';
@@ -25,11 +27,11 @@ function normalizeCommitteePosition(pos: string | null | undefined): string {
 }
 
 const STATUS_LABELS: Record<string, string> = {
-  pending_head_approval: 'Under Head Review',
-  pending_second_head_approval: 'Second Head Review',
-  review_by_cohead: 'Co-Head Review',
-  pending_ec_approval: 'Under EC Review',
-  rejected_by_head: 'Head Rejected',
+  review_by_cohead: 'Associate Review',
+  pending_head_approval: 'Executive Review',
+  pending_second_head_approval: 'Executive Review',
+  pending_ec_approval: 'Office Bearers Review',
+  rejected_by_head: 'Rejected by Executive',
   pending_faculty_approval: 'Under Faculty Review',
 };
 const STATUS_GRADIENTS: Record<string, string> = {
@@ -79,12 +81,11 @@ export default function EventWorkflowPage() {
     const { data: eventsData, error: eventsError } = await supabase
       .from('events')
       .select(
-        `*, committee:committees(name), proposer:profiles!events_proposed_by_fkey(name), head_approver:profiles!events_head_approved_by_fkey(name), second_head_approver:profiles!events_second_head_approved_by_fkey(name), ec_approvals(user_id, approved, approved_at, profiles(name, executive_role))`,
+        `*, committee:committees(name), proposer:profiles!events_proposed_by_fkey(name), associate_approver:profiles!events_associate_approved_by_fkey(name), head_approver:profiles!events_head_approved_by_fkey(name), ec_approvals(user_id, approved, approved_at, profiles(name, executive_role))`,
       )
       .in('status', [
-        'pending_head_approval',
-        'pending_second_head_approval',
         'review_by_cohead',
+        'pending_head_approval',
         'pending_ec_approval',
         'rejected_by_head',
         'pending_faculty_approval',
@@ -105,57 +106,54 @@ export default function EventWorkflowPage() {
     setLoading(false);
   }
 
-  async function handleHeadApproval(eventId: string) {
+  async function handleAssociateApproval(event: any) {
     try {
       const { data: { user } } = await supabase.auth.getUser();
-      const { data: wf } = await supabase.from('workflow_config').select('config').eq('workflow_type', 'approval_thresholds').maybeSingle();
-      const t = normalizeProposalThresholds((wf as any)?.config);
-      const nextStatus = t.proposal_head_approval === 'two_heads' ? 'pending_second_head_approval' : 'pending_ec_approval';
-      await supabase
+      const { error } = await supabase
         .from('events')
         .update({
-          status: nextStatus,
-          head_approved_by: user?.id,
-          head_approved_at: new Date().toISOString(),
+          status: PROPOSAL_STAGE.executive,
+          associate_approved_by: user?.id,
+          associate_approved_at: new Date().toISOString(),
         })
-        .eq('id', eventId);
-      toast.success(
-        nextStatus === 'pending_second_head_approval'
-          ? 'First head recorded — waiting for second head'
-          : 'Approved! → EC',
-      );
+        .eq('id', event.id);
+      if (error) throw error;
+      if (event.committee_id) {
+        await notifyCommitteeHeads(supabase, event.committee_id, {
+          type: 'proposal',
+          title: 'Proposal needs executive approval',
+          message: `"${event.title}" was approved by an associate and needs executive approval.`,
+          link: '/dashboard/proposals',
+          related_id: event.id,
+        }, ['head']);
+      }
+      toast.success('Approved → Executive');
       fetchData();
     } catch (e: any) {
       toast.error(e.message);
     }
   }
 
-  async function handleSecondHeadApproveToEC(eventId: string) {
+  async function handleHeadApproval(event: any) {
     try {
       const { data: { user } } = await supabase.auth.getUser();
-      const { data: ev, error: fetchErr } = await supabase
-        .from('events')
-        .select('head_approved_by, status')
-        .eq('id', eventId)
-        .single();
-      if (fetchErr) throw fetchErr;
-      if (!ev || ev.status !== 'pending_second_head_approval') {
-        toast.error('Not waiting for second head.');
-        return;
-      }
-      if (ev.head_approved_by && user?.id === ev.head_approved_by) {
-        toast.error('The second approval must be from a different head than the first.');
-        return;
-      }
-      await supabase
+      const { error } = await supabase
         .from('events')
         .update({
-          status: 'pending_ec_approval',
-          second_head_approved_by: user?.id,
-          second_head_approved_at: new Date().toISOString(),
+          status: PROPOSAL_STAGE.officeBearers,
+          head_approved_by: user?.id,
+          head_approved_at: new Date().toISOString(),
         })
-        .eq('id', eventId);
-      toast.success('Second head approved — sent to EC');
+        .eq('id', event.id);
+      if (error) throw error;
+      await notifyEC(supabase, {
+        type: 'proposal',
+        title: 'Proposal needs office bearer approval',
+        message: `"${event.title}" was approved by an executive and needs office bearer approval.`,
+        link: '/dashboard/proposals',
+        related_id: event.id,
+      });
+      toast.success('Approved → Office bearers');
       fetchData();
     } catch (e: any) {
       toast.error(e.message);
@@ -188,7 +186,7 @@ export default function EventWorkflowPage() {
         .eq('approved', true);
       if (proposalEcSatisfied(t.proposal_ec_approval, all || [])) {
         await supabase.from('events').update({ status: 'pending_faculty_approval' }).eq('id', eventId);
-        toast.success('EC complete! → Faculty');
+        toast.success('Office bearers approved → Faculty');
       } else {
         const prog = proposalEcProgress(t.proposal_ec_approval, all || []);
         toast.success(`Recorded (${prog.done}/${prog.total})`);
@@ -241,18 +239,10 @@ export default function EventWorkflowPage() {
     return isHeadOfCommittee(e.committee_id);
   };
 
-  const canReviewWhileSecondHead = (e: any) => {
-    if (e.status !== 'pending_second_head_approval') return false;
+  const canAssociate = (e: any) => {
+    if (e.status !== PROPOSAL_STAGE.associate) return false;
     if (isFaculty) return true;
-    return isHeadOfCommittee(e.committee_id);
-  };
-
-  const canSecondHeadAdvanceToEc = (e: any) => {
-    if (e.status !== 'pending_second_head_approval') return false;
-    if (proposalThresholds.proposal_head_approval !== 'two_heads') return false;
-    if (e.head_approved_by && currentUser?.id === e.head_approved_by) return false;
-    if (isFaculty) return true;
-    return isHeadOfCommittee(e.committee_id);
+    return isCoHeadOfCommittee(e.committee_id);
   };
 
   const canEC = (e: any) => {
@@ -283,12 +273,10 @@ export default function EventWorkflowPage() {
         >
           <h3 className="font-bold text-indigo-800 mb-1.5 text-sm">Approval Flow</h3>
           <div className="flex flex-wrap items-center gap-2 text-xs text-indigo-600 font-medium">
-            <span className="px-2 py-1 rounded-full bg-amber-100 text-amber-700">
-              {proposalThresholds.proposal_head_approval === 'two_heads' ? 'Two heads' : 'One head'}
-            </span>
+            <span className="px-2 py-1 rounded-full bg-amber-100 text-amber-700">Executive</span>
             <span>→</span>
             <span className="px-2 py-1 rounded-full bg-blue-100 text-blue-700">
-              EC ({proposalThresholds.proposal_ec_approval === 'tiered_pair' ? 'sec. + joint' : 'any 1 sec.'})
+              Office bearers ({proposalThresholds.proposal_ec_approval === 'tiered_pair' ? 'sec. + joint' : 'any 1 sec.'})
             </span>
             <span>→</span>
             <span className="px-2 py-1 rounded-full bg-emerald-100 text-emerald-700">Faculty</span>
@@ -353,10 +341,10 @@ export default function EventWorkflowPage() {
                   <div className="mb-4 p-3 rounded-xl bg-blue-50/80 relative z-10">
                     <div className="flex items-center justify-between mb-1.5">
                       <span className="text-xs font-bold text-indigo-700">
-                        EC: {ecProg.done}/{ecProg.total}
+                        Office bearers: {ecProg.done}/{ecProg.total}
                       </span>
                       {event.head_approver?.name && (
-                        <span className="text-[10px] text-emerald-600 font-medium">✓ Head: {event.head_approver.name}</span>
+                        <span className="text-[10px] text-emerald-600 font-medium">✓ Executive: {event.head_approver.name}</span>
                       )}
                     </div>
                     {approvedEc.map((a: any) => (
@@ -364,23 +352,45 @@ export default function EventWorkflowPage() {
                         <div className="w-4 h-4 rounded-full bg-gradient-to-br from-blue-400 to-indigo-500 flex items-center justify-center">
                           <CheckCircle className="w-2.5 h-2.5 text-white" />
                         </div>
-                        <span>EC: {a.profiles?.name ?? a.profile?.name ?? '—'}</span>
+                        <span>Office bearer: {a.profiles?.name ?? a.profile?.name ?? '—'}</span>
                       </div>
                     ))}
                   </div>
                 )}
 
                 <div className="flex flex-wrap gap-2 relative z-10">
+                  {canAssociate(event) && (
+                    <>
+                      <motion.button
+                        whileHover={{ scale: 1.04 }}
+                        whileTap={{ scale: 0.96 }}
+                        onClick={() => handleAssociateApproval(event)}
+                        className="btn-gradient-green px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2"
+                      >
+                        <CheckCircle className="w-4 h-4" /> Approve → Executive
+                      </motion.button>
+                      <motion.button
+                        whileHover={{ scale: 1.04 }}
+                        whileTap={{ scale: 0.96 }}
+                        onClick={() => {
+                          setSelectedEvent(event);
+                          setRejectModalOpen(true);
+                        }}
+                        className="btn-gradient-red px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2"
+                      >
+                        <XCircle className="w-4 h-4" /> Reject
+                      </motion.button>
+                    </>
+                  )}
                   {canHead(event) && (
                     <>
                       <motion.button
                         whileHover={{ scale: 1.04 }}
                         whileTap={{ scale: 0.96 }}
-                        onClick={() => handleHeadApproval(event.id)}
+                        onClick={() => handleHeadApproval(event)}
                         className="btn-gradient-green px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2"
                       >
-                        <CheckCircle className="w-4 h-4" />
-                        {proposalThresholds.proposal_head_approval === 'two_heads' ? 'Approve (1 of 2 heads)' : 'Approve → EC'}
+                        <CheckCircle className="w-4 h-4" /> Approve → Office bearers
                       </motion.button>
                       <motion.button
                         whileHover={{ scale: 1.04 }}
@@ -403,7 +413,7 @@ export default function EventWorkflowPage() {
                         onClick={() => handleECApproval(event.id)}
                         className="btn-gradient-blue px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2"
                       >
-                        <Crown className="w-4 h-4" /> Approve as EC
+                        <Crown className="w-4 h-4" /> Approve as office bearer
                       </motion.button>
                       <motion.button
                         whileHover={{ scale: 1.04 }}
@@ -446,50 +456,24 @@ export default function EventWorkflowPage() {
                       <CheckCircle className="w-4 h-4" /> You approved
                     </span>
                   )}
+                  {event.status === 'review_by_cohead' && !canAssociate(event) && (
+                    <span className="text-gray-400 text-sm flex items-center gap-1.5">
+                      <Clock className="w-4 h-4" /> Waiting for Associate
+                    </span>
+                  )}
                   {event.status === 'pending_head_approval' && !canHead(event) && (
                     <span className="text-gray-400 text-sm flex items-center gap-1.5">
-                      <Clock className="w-4 h-4" /> Waiting for Head
+                      <Clock className="w-4 h-4" /> Waiting for Executive
                     </span>
                   )}
-                  {event.status === 'pending_second_head_approval' && canReviewWhileSecondHead(event) && (
-                    <>
-                      <Link
-                        href="/dashboard/proposals?status=pending_second_head_approval"
-                        className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-rose-600 text-white px-4 py-2 text-sm font-semibold shadow-md hover:opacity-95 transition-opacity"
-                      >
-                        <Edit className="w-4 h-4" />
-                        Open on Proposals
-                      </Link>
-                      {canSecondHeadAdvanceToEc(event) && (
-                        <motion.button
-                          whileHover={{ scale: 1.04 }}
-                          whileTap={{ scale: 0.96 }}
-                          onClick={() => handleSecondHeadApproveToEC(event.id)}
-                          className="btn-gradient-green px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2"
-                        >
-                          <CheckCircle className="w-4 h-4" /> Approve (2nd head) → EC
-                        </motion.button>
-                      )}
-                    </>
-                  )}
-                  {event.status === 'pending_second_head_approval' && !canReviewWhileSecondHead(event) && (
-                    <span className="text-orange-400 text-sm flex items-center gap-1.5">
-                      <Clock className="w-4 h-4" /> Waiting for second head
-                    </span>
-                  )}
-                  {event.status === 'review_by_cohead' && (isFaculty || isCoHeadOfCommittee(event.committee_id)) && (
+                  {(canAssociate(event) || canHead(event)) && (
                     <Link
-                      href="/dashboard/proposals?status=review_by_cohead"
+                      href={`/dashboard/proposals?status=${event.status}`}
                       className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-500 to-purple-600 text-white px-4 py-2 text-sm font-semibold shadow-md hover:opacity-95 transition-opacity"
                     >
                       <Edit className="w-4 h-4" />
                       Review &amp; edit on Proposals
                     </Link>
-                  )}
-                  {event.status === 'review_by_cohead' && !isFaculty && !isCoHeadOfCommittee(event.committee_id) && (
-                    <span className="text-violet-400 text-sm flex items-center gap-1.5">
-                      <Send className="w-4 h-4" /> Co-Head review
-                    </span>
                   )}
                   {event.status === 'pending_faculty_approval' && !canFaculty(event) && (
                     <span className="text-indigo-400 text-sm flex items-center gap-1.5">

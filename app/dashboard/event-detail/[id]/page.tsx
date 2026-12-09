@@ -807,8 +807,8 @@ export default function EventDetailPage() {
 
       if (eventData) {
         const approverIds = [
+          eventData.associate_approved_by,
           eventData.head_approved_by,
-          eventData.second_head_approved_by,
           eventData.faculty_approved_by,
         ].filter(Boolean);
         if (approverIds.length > 0) {
@@ -817,8 +817,8 @@ export default function EventDetailPage() {
             .select('id, name')
             .in('id', approverIds);
           const byId = Object.fromEntries((approvers || []).map((p: any) => [p.id, p]));
+          eventData.associate_approver = byId[eventData.associate_approved_by] || null;
           eventData.head_approver = byId[eventData.head_approved_by] || null;
-          eventData.second_head_approver = byId[eventData.second_head_approved_by] || null;
           eventData.faculty_approver = byId[eventData.faculty_approved_by] || null;
         }
         const { data: ecApprovals } = await supabase

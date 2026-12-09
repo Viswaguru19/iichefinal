@@ -5,8 +5,10 @@ import { notifyEC, notifyCommitteeHeads, notifyFaculty } from '@/lib/portal-noti
 import { isPortalAdmin } from '@/lib/permissions';
 import {
   executiveRoleCountsForProposalEc,
+  initialProposalStatus,
   normalizeProposalThresholds,
   proposalEcSatisfied,
+  PROPOSAL_STAGE,
 } from '@/lib/proposal-workflow-rules';
 import { composeIichePoster, resolvePosterTheme } from '@/lib/iiche-ai-poster';
 import { formatPortalDate, formatPortalDateTime } from '@/lib/portal-date';
@@ -1467,7 +1469,7 @@ export async function proposeEvent(ctx: IicheAiToolCtx, args: Record<string, unk
 
   const { data: membership } = await ctx.supabase
     .from('committee_members')
-    .select('committee_id')
+    .select('committee_id, position')
     .eq('user_id', ctx.userId)
     .neq('committee_id', '00000000-0000-0000-0000-000000000001')
     .limit(1)
@@ -1479,10 +1481,12 @@ export async function proposeEvent(ctx: IicheAiToolCtx, args: Record<string, unk
     .eq('id', ctx.userId)
     .maybeSingle();
 
-  const isExecutive = !!(profile as { executive_role?: string } | null)?.executive_role;
-  const isFacultyOrAdmin = !!(profile as { is_faculty?: boolean; is_admin?: boolean } | null)?.is_faculty
-    || !!(profile as { is_admin?: boolean } | null)?.is_admin;
-  const initialStatus = isFacultyOrAdmin ? 'active' : isExecutive ? 'pending_faculty_approval' : 'pending_head_approval';
+  const p = profile as { executive_role?: string; is_faculty?: boolean; is_admin?: boolean } | null;
+  const initialStatus = initialProposalStatus({
+    isFacultyOrAdmin: !!(p?.is_faculty || p?.is_admin),
+    isOfficeBearer: !!p?.executive_role,
+    wingPosition: (membership as { position?: string } | null)?.position,
+  });
 
   const { data: inserted, error } = await ctx.supabase
     .from('events')
@@ -1506,15 +1510,23 @@ export async function proposeEvent(ctx: IicheAiToolCtx, args: Record<string, unk
     return `Could not submit the proposal: ${error?.message || 'unknown error'}`;
   }
   try {
-    if (initialStatus === 'pending_head_approval' && inserted.committee_id) {
+    if (initialStatus === PROPOSAL_STAGE.executive && inserted.committee_id) {
       await notifyCommitteeHeads(ctx.supabase, inserted.committee_id, {
         type: 'proposal',
         title: 'New event proposal',
-        message: `"${inserted.title}" was submitted with IIChE AI and needs head approval.`,
+        message: `"${inserted.title}" was submitted with IIChE AI and needs executive approval.`,
+        link: `/dashboard/proposals`,
+        related_id: inserted.id,
+      }, ['head']);
+    } else if (initialStatus === PROPOSAL_STAGE.officeBearers) {
+      await notifyEC(ctx.supabase, {
+        type: 'proposal',
+        title: 'New event proposal',
+        message: `"${inserted.title}" was submitted with IIChE AI and needs office bearer approval.`,
         link: `/dashboard/proposals`,
         related_id: inserted.id,
       });
-    } else if (initialStatus === 'pending_faculty_approval') {
+    } else if (initialStatus === PROPOSAL_STAGE.faculty) {
       await notifyFaculty(ctx.supabase, {
         type: 'proposal',
         title: 'New event proposal',
@@ -1560,46 +1572,44 @@ export async function approveProposal(ctx: IicheAiToolCtx, args: Record<string, 
     .eq('user_id', ctx.userId)
     .eq('committee_id', event.committee_id || '')
     .maybeSingle();
-  const isHead = isHeadPosition((membership as { position?: string } | null)?.position);
+  const wingPosition = (membership as { position?: string } | null)?.position;
+  const isHead = isHeadPosition(wingPosition);
+  const isAssociate = isCoHeadPosition(wingPosition);
 
   const { data: wf } = await ctx.supabase.from('workflow_config').select('config').eq('workflow_type', 'approval_thresholds').maybeSingle();
   const t = normalizeProposalThresholds((wf as { config?: Record<string, unknown> } | null)?.config);
 
   const go = 'NAVIGATE:/dashboard/proposals';
 
-  if (event.status === 'pending_head_approval') {
-    if (!isFaculty && !isAdmin && !isHead) {
-      return `${go} You cannot approve "${event.title}" yet — that step is for the committee head.`;
+  if (event.status === 'review_by_cohead') {
+    if (!isFaculty && !isAdmin && !isAssociate) {
+      return `${go} "${event.title}" is waiting for an associate of its wing.`;
     }
-    const nextStatus = t.proposal_head_approval === 'two_heads' ? 'pending_second_head_approval' : 'pending_ec_approval';
     const { error: u } = await ctx.supabase.from('events').update({
-      status: nextStatus,
+      status: 'pending_head_approval',
+      associate_approved_by: ctx.userId,
+      associate_approved_at: new Date().toISOString(),
+    }).eq('id', event.id);
+    if (u) return `${go} Could not approve: ${u.message}`;
+    return `${go} Approved "${event.title}" as associate. Sent to the executives.`;
+  }
+
+  if (event.status === 'pending_head_approval' || event.status === 'pending_second_head_approval') {
+    if (!isFaculty && !isAdmin && !isHead) {
+      return `${go} "${event.title}" is waiting for an executive of its wing.`;
+    }
+    const { error: u } = await ctx.supabase.from('events').update({
+      status: 'pending_ec_approval',
       head_approved_by: ctx.userId,
       head_approved_at: new Date().toISOString(),
     }).eq('id', event.id);
     if (u) return `${go} Could not approve: ${u.message}`;
-    return `${go} Head-approved "${event.title}". Next: ${nextStatus.replace(/_/g, ' ')}.`;
-  }
-
-  if (event.status === 'pending_second_head_approval') {
-    if (event.head_approved_by === ctx.userId) {
-      return `${go} The second head approval must be a different person.`;
-    }
-    if (!isFaculty && !isAdmin && !isHead) {
-      return `${go} You cannot give the second head approval for "${event.title}".`;
-    }
-    const { error: u } = await ctx.supabase.from('events').update({
-      status: 'pending_ec_approval',
-      second_head_approved_by: ctx.userId,
-      second_head_approved_at: new Date().toISOString(),
-    }).eq('id', event.id);
-    if (u) return `${go} Could not approve: ${u.message}`;
-    return `${go} Second head approved "${event.title}". Sent to EC.`;
+    return `${go} Approved "${event.title}" as executive. Sent to the office bearers.`;
   }
 
   if (event.status === 'pending_ec_approval') {
     if (!isFaculty && !isAdmin && !executiveRoleCountsForProposalEc(executiveRole, t.proposal_ec_approval)) {
-      return `${go} You cannot record an EC approval for "${event.title}".`;
+      return `${go} "${event.title}" is waiting for the Secretary, Associate Secretary, Joint Secretary or Associate Joint Secretary.`;
     }
     await ctx.supabase.from('ec_approvals').upsert({
       event_id: event.id,
@@ -1614,9 +1624,9 @@ export async function approveProposal(ctx: IicheAiToolCtx, args: Record<string, 
       .eq('approved', true);
     if (proposalEcSatisfied(t.proposal_ec_approval, allApprovals || [])) {
       await ctx.supabase.from('events').update({ status: 'pending_faculty_approval' }).eq('id', event.id);
-      return `${go} EC approval complete for "${event.title}". Sent to faculty.`;
+      return `${go} Office bearer approval complete for "${event.title}". Sent to faculty.`;
     }
-    return `${go} Recorded your EC approval for "${event.title}". Waiting on remaining EC signatures.`;
+    return `${go} Recorded your office bearer approval for "${event.title}". Waiting on the remaining office bearers.`;
   }
 
   if (event.status === 'pending_faculty_approval') {

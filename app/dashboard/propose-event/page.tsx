@@ -13,6 +13,7 @@ import {
   notifyFaculty,
 } from '@/lib/portal-notify-helpers';
 import { indexPortalDocument } from '@/lib/portal-document-index';
+import { initialProposalStatus, PROPOSAL_STAGE } from '@/lib/proposal-workflow-rules';
 
 export default function ProposeEventPage() {
   const [title, setTitle] = useState('');
@@ -75,28 +76,22 @@ export default function ProposeEventPage() {
       // used event_proposals but builds the new system directly on `events`.
       const { data: membership } = await supabase
         .from('committee_members')
-        .select('committee_id')
+        .select('committee_id, position')
         .eq('user_id', user.id)
         .neq('committee_id', '00000000-0000-0000-0000-000000000001')
         .single();
 
-      // Role-based initial routing:
-      // Faculty/Admin -> active (bypass pipeline)
-      // EC (executive_role) -> pending_faculty_approval
-      // All committee proposals (including head/co-head proposers) -> pending_head_approval
-      // so the committee head reviews first; EC comes only after head approval.
       const { data: profile } = await supabase
         .from('profiles')
         .select('executive_role, is_faculty, is_admin')
         .eq('id', user.id)
         .single();
 
-      const isExecutive = profile?.executive_role != null;
-      const isFacultyOrAdmin = !!(profile?.is_faculty || profile?.is_admin);
-      const initialStatus =
-        isFacultyOrAdmin ? 'active' :
-          isExecutive ? 'pending_faculty_approval' :
-            'pending_head_approval';
+      const initialStatus = initialProposalStatus({
+        isFacultyOrAdmin: !!(profile?.is_faculty || profile?.is_admin),
+        isOfficeBearer: profile?.executive_role != null,
+        wingPosition: (membership as any)?.position,
+      });
 
       // insert into the `events` table with the correct initial status. this
       // ensures the proposal appears in the proposals screen (which only
@@ -140,15 +135,23 @@ export default function ProposeEventPage() {
             metadata: { kind: 'event_proposal', event_title: inserted.title },
           });
         }
-        if (initialStatus === 'pending_head_approval' && inserted.committee_id) {
+        if (initialStatus === PROPOSAL_STAGE.executive && inserted.committee_id) {
           await notifyCommitteeHeads(supabase, inserted.committee_id, {
             type: 'proposal',
             title: 'New event proposal',
-            message: `"${inserted.title}" was submitted and needs head approval.`,
+            message: `"${inserted.title}" was submitted and needs executive approval.`,
+            link: `/dashboard/proposals`,
+            related_id: inserted.id,
+          }, ['head']);
+        } else if (initialStatus === PROPOSAL_STAGE.officeBearers) {
+          await notifyEC(supabase, {
+            type: 'proposal',
+            title: 'New event proposal',
+            message: `"${inserted.title}" was submitted and needs office bearer approval.`,
             link: `/dashboard/proposals`,
             related_id: inserted.id,
           });
-        } else if (initialStatus === 'pending_faculty_approval') {
+        } else if (initialStatus === PROPOSAL_STAGE.faculty) {
           await notifyFaculty(supabase, {
             type: 'proposal',
             title: 'New event proposal',

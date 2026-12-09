@@ -7,13 +7,20 @@ import { chapterHeaderName } from '@/lib/chapter';
 import GradientText from '@/components/react-bits/GradientText';
 import { SidebarMenuButton } from '@/components/dashboard/DashboardShell';
 
+const BADGE_COLORS: Record<string, string> = {
+  Executive: 'from-indigo-500 to-purple-500',
+  Associate: 'from-teal-500 to-cyan-600',
+  Faculty: 'from-emerald-500 to-green-600',
+  Admin: 'from-rose-500 to-orange-500',
+};
+
 interface DashboardNavProps {
   userName: string;
-  userRole: string;
+  roleBadges: string[];
   society?: string | null;
 }
 
-export default function DashboardNav({ userName, userRole, society }: DashboardNavProps) {
+export default function DashboardNav({ userName, roleBadges, society }: DashboardNavProps) {
   return (
     <nav className="sticky top-0 z-50 premium-panel portal-safe-top portal-nav-in">
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
@@ -40,9 +47,14 @@ export default function DashboardNav({ userName, userRole, society }: DashboardN
             <span className="text-gray-700 font-medium text-xs sm:text-sm whitespace-nowrap portal-header-link">
               {userName || 'Member'}
             </span>
-            <span className="text-[9px] sm:text-xs bg-gradient-to-r from-indigo-500 to-purple-500 text-white px-1.5 sm:px-3 py-0.5 sm:py-1 rounded-full font-semibold shadow-sm whitespace-nowrap inline-flex">
-              {(userRole || 'member').replace(/_/g, ' ').toUpperCase()}
-            </span>
+            {roleBadges.map((badge) => (
+              <span
+                key={badge}
+                className={`text-[9px] sm:text-xs bg-gradient-to-r ${BADGE_COLORS[badge] || 'from-indigo-500 to-purple-500'} text-white px-1.5 sm:px-3 py-0.5 sm:py-1 rounded-full font-semibold shadow-sm whitespace-nowrap inline-flex`}
+              >
+                {badge.toUpperCase()}
+              </span>
+            ))}
           </div>
         </div>
       </div>

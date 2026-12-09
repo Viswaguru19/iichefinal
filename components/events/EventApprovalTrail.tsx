@@ -5,14 +5,14 @@ import { formatPortalDate } from '@/lib/portal-date';
 
 export type EventApprovalSource = {
   status: string;
+  associate_approved_by?: string | null;
   head_approved_by?: string | null;
-  second_head_approved_by?: string | null;
   faculty_approved_by?: string | null;
+  associate_approved_at?: string | null;
   head_approved_at?: string | null;
-  second_head_approved_at?: string | null;
   faculty_approved_at?: string | null;
+  associate_approver?: { name?: string } | null;
   head_approver?: { name?: string } | null;
-  second_head_approver?: { name?: string } | null;
   faculty_approver?: { name?: string } | null;
   ec_approvals?: {
     approved?: boolean;
@@ -30,10 +30,10 @@ export type EventApprovalStep = {
 };
 
 export function eventApprovalFlags(status: string) {
+  const associateDone = status !== 'review_by_cohead' && status !== 'draft';
   const headDone =
+    associateDone &&
     status !== 'pending_head_approval' &&
-    status !== 'draft' &&
-    status !== 'review_by_cohead' &&
     status !== 'pending_second_head_approval';
   const ecDone = headDone && status !== 'pending_ec_approval' && status !== 'rejected_by_head';
   const facultyDone =
@@ -42,7 +42,7 @@ export function eventApprovalFlags(status: string) {
       status === 'completed' ||
       status === 'in_progress' ||
       status === 'faculty_approved');
-  return { headDone, ecDone, facultyDone };
+  return { associateDone, headDone, ecDone, facultyDone };
 }
 
 export function buildEventApprovalSteps(event: EventApprovalSource): EventApprovalStep[] {
@@ -54,23 +54,14 @@ export function buildEventApprovalSteps(event: EventApprovalSource): EventApprov
   return [
     {
       key: 'head',
-      role: event.second_head_approved_by ? 'Head 1' : 'Head',
+      role: 'Executive',
       done: flags.headDone || !!event.head_approved_by,
       name: event.head_approver?.name,
       at: event.head_approved_at || undefined,
     },
-    ...(event.second_head_approved_by
-      ? [{
-          key: 'head2',
-          role: 'Head 2',
-          done: true,
-          name: event.second_head_approver?.name,
-          at: event.second_head_approved_at || undefined,
-        }]
-      : []),
     {
       key: 'ec',
-      role: 'EC',
+      role: 'Office bearers',
       done: flags.ecDone,
       name: ecNames || undefined,
       at: lastEcAt,

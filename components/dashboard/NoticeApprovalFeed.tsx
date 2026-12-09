@@ -7,6 +7,7 @@ import {
   executiveRoleCountsForProposalEc,
   normalizeProposalThresholds,
   proposalEcSatisfied,
+  PROPOSAL_STAGE,
   type NormalizedProposalThresholds,
 } from '@/lib/proposal-workflow-rules';
 
@@ -41,11 +42,10 @@ function wingName(row: { committees?: ProposalRow['committees'] }): string {
 function stageLabel(status: string): string {
   switch (status) {
     case 'review_by_cohead':
-      return 'With the IIChE associate';
+      return 'With the associate';
     case 'pending_head_approval':
-      return 'With the AIChE executive';
     case 'pending_second_head_approval':
-      return 'Waiting for a second approval';
+      return 'With the executive';
     case 'pending_ec_approval':
       return 'With the office bearers';
     case 'pending_faculty_approval':
@@ -141,25 +141,18 @@ export default function NoticeApprovalFeed({ onCount }: { onCount?: (count: numb
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
-      if (row.status === 'pending_head_approval' || row.status === 'review_by_cohead') {
-        const next = row.status === 'pending_head_approval' && thresholds.proposal_head_approval === 'two_heads'
-          ? 'pending_second_head_approval'
-          : 'pending_ec_approval';
+      if (row.status === PROPOSAL_STAGE.associate) {
         const { error } = await supabase.from('events').update({
-          status: next,
-          head_approved_by: user.id,
-          head_approved_at: new Date().toISOString(),
+          status: PROPOSAL_STAGE.executive,
+          associate_approved_by: user.id,
+          associate_approved_at: new Date().toISOString(),
         }).eq('id', row.id);
         if (error) throw error;
-      } else if (row.status === 'pending_second_head_approval') {
-        if (row.head_approved_by && row.head_approved_by === user.id) {
-          toast.error('The second approval must be from someone else.');
-          return;
-        }
+      } else if (row.status === 'pending_head_approval' || row.status === 'pending_second_head_approval') {
         const { error } = await supabase.from('events').update({
-          status: 'pending_ec_approval',
-          second_head_approved_by: user.id,
-          second_head_approved_at: new Date().toISOString(),
+          status: PROPOSAL_STAGE.officeBearers,
+          head_approved_by: user.id,
+          head_approved_at: new Date().toISOString(),
         }).eq('id', row.id);
         if (error) throw error;
       } else if (row.status === 'pending_ec_approval') {
@@ -317,8 +310,8 @@ export default function NoticeApprovalFeed({ onCount }: { onCount?: (count: numb
           {reviewFor === row.id && (
             <div className="mt-2 flex gap-2">
               <select value={reviewTarget} onChange={(event) => setReviewTarget(event.target.value as 'cohead' | 'head' | 'ec')} className="border rounded-lg px-2 py-1 text-sm">
-                <option value="cohead">IIChE associate</option>
-                <option value="head">AIChE executive</option>
+                <option value="cohead">Associate</option>
+                <option value="head">Executive</option>
                 <option value="ec">Office bearers</option>
               </select>
               <button type="button" onClick={() => void sendForReview(row)} className="px-3 py-1 rounded-lg bg-indigo-600 text-white text-xs font-semibold">Send</button>
