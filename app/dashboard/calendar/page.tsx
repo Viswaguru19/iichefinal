@@ -47,7 +47,7 @@ function shiftMonth(year: number, month: number, delta: number): { year: number;
   return { year: next.getFullYear(), month: next.getMonth() + 1 };
 }
 
-export default function ChapterCalendarPage() {
+export default function ChapterCalendarPage({ embedded = false }: { embedded?: boolean }) {
   const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
   const today = istDay(new Date().toISOString());
@@ -164,13 +164,12 @@ export default function ChapterCalendarPage() {
 
   const selectedItems = byDay.get(selected) || [];
 
-  if (loading) return <PortalLoadingScreen message="Loading the calendar…" variant="home" />;
-
-  return (
-    <div className="min-h-screen bg-mesh relative overflow-hidden">
-      <DashboardAtmosphere />
-      <PageHeader title="IIChE Calendar" gradientTitle />
-      <main className="max-w-5xl mx-auto px-3 sm:px-6 py-6 relative z-10 space-y-4">
+  const board = (
+    <div className="space-y-4">
+      {loading ? (
+        <div className="premium-panel rounded-2xl p-6 text-sm text-gray-500">Loading the calendar…</div>
+      ) : (
+        <>
         <div className="premium-panel rounded-2xl p-4 sm:p-5">
           <div className="flex items-center justify-between gap-3 mb-4">
             <button
@@ -246,7 +245,18 @@ export default function ChapterCalendarPage() {
             </ul>
           )}
         </div>
-      </main>
+        </>
+      )}
+    </div>
+  );
+
+  if (embedded) return board;
+
+  return (
+    <div className="min-h-screen bg-mesh relative overflow-hidden">
+      <DashboardAtmosphere />
+      <PageHeader title="IIChE Calendar" gradientTitle />
+      <main className="max-w-5xl mx-auto px-3 sm:px-6 py-6 relative z-10">{board}</main>
     </div>
   );
 }

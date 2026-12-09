@@ -36,20 +36,20 @@ export default function EditCommitteeForm({ committees }: { committees: any[] })
   }
 
   async function deleteCommittee(id: string, name: string) {
-    if (!confirm(`Delete "${name}"? This will remove all members from this committee.`)) return;
+    if (!confirm(`Retire "${name}"? It stays in the records, and its documents and tasks keep this name.`)) return;
 
     try {
       const { error } = await supabase
         .from('committees')
-        .delete()
+        .update({ active: false })
         .eq('id', id);
 
       if (error) throw error;
-      
-      toast.success('Committee deleted');
+
+      toast.success('Committee retired. Documents stay under this name.');
       window.location.reload();
     } catch (error: any) {
-      toast.error(error.message || 'Failed to delete committee');
+      toast.error(error.message || 'Failed to retire committee');
     }
   }
 
@@ -95,6 +95,9 @@ export default function EditCommitteeForm({ committees }: { committees: any[] })
               <div>
                 <h3 className="text-lg font-bold text-gray-900">{committee.name}</h3>
                 <p className="text-sm text-gray-600 mt-1">{committee.description}</p>
+                {committee.active === false && (
+                  <p className="text-xs font-semibold text-amber-700 mt-1">Earlier committee · records kept</p>
+                )}
               </div>
               <div className="flex gap-2">
                 <button
@@ -105,7 +108,9 @@ export default function EditCommitteeForm({ committees }: { committees: any[] })
                 </button>
                 <button
                   onClick={() => deleteCommittee(committee.id, committee.name)}
-                  className="text-red-600 hover:text-red-700"
+                  disabled={committee.active === false}
+                  className="text-red-600 hover:text-red-700 disabled:opacity-40"
+                  title={committee.active === false ? 'Already retired' : 'Retire this committee'}
                 >
                   <Trash2 className="w-5 h-5" />
                 </button>

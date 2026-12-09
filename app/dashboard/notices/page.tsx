@@ -23,7 +23,7 @@ function authorName(notice: Notice): string {
   return author?.name || 'Member';
 }
 
-export default function NoticeBoardPage() {
+export default function NoticeBoardPage({ embedded = false }: { embedded?: boolean }) {
   const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
   const [loading, setLoading] = useState(true);
@@ -97,13 +97,12 @@ export default function NoticeBoardPage() {
     setNotices((current) => current.filter((notice) => notice.id !== id));
   }
 
-  if (loading) return <PortalLoadingScreen message="Loading the notice board…" variant="home" />;
-
-  return (
-    <div className="min-h-screen bg-mesh relative overflow-hidden">
-      <DashboardAtmosphere />
-      <PageHeader title="Notice board" gradientTitle />
-      <main className="max-w-3xl mx-auto px-3 sm:px-6 py-6 relative z-10 space-y-4">
+  const board = (
+    <div className={`space-y-4 ${embedded ? 'max-h-[42rem] overflow-y-auto pr-1' : ''}`}>
+      {loading ? (
+        <div className="premium-panel rounded-2xl p-6 text-sm text-gray-500">Loading the notice board…</div>
+      ) : (
+        <>
         <p className="text-sm text-gray-600">
           Messages posted by the HOD, faculty, and office bearers.
         </p>
@@ -158,7 +157,18 @@ export default function NoticeBoardPage() {
             ))}
           </ul>
         )}
-      </main>
+        </>
+      )}
+    </div>
+  );
+
+  if (embedded) return board;
+
+  return (
+    <div className="min-h-screen bg-mesh relative overflow-hidden">
+      <DashboardAtmosphere />
+      <PageHeader title="Notice board" gradientTitle />
+      <main className="max-w-3xl mx-auto px-3 sm:px-6 py-6 relative z-10">{board}</main>
     </div>
   );
 }

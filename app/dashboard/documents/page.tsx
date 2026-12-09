@@ -22,7 +22,7 @@ import {
   syncPortalDocumentLibrary,
 } from '@/lib/portal-document-index';
 
-type CommitteeRow = { id: string; name: string };
+type CommitteeRow = { id: string; name: string; active?: boolean | null };
 type EventRow = { id: string; title: string; committee_id?: string | null };
 type FolderRow = { id: string; committee_id: string; parent_id: string | null; name: string };
 type DocRow = {
@@ -181,7 +181,7 @@ export default function DocumentsPage() {
 
       const [{ data: userComs }, { data: allComs }] = await Promise.all([
         supabase.from('committee_members').select('committee_id').eq('user_id', user.id),
-        supabase.from('committees').select('id, name').eq('type', 'regular').eq('active', true).order('name'),
+        supabase.from('committees').select('id, name, active').eq('type', 'regular').order('name'),
       ]);
       setUserCommitteeIds((userComs || []).map((c: { committee_id: string }) => c.committee_id));
       setCommittees(allComs || []);
@@ -385,41 +385,52 @@ export default function DocumentsPage() {
         {pageLoading ? (
           <div className="premium-panel rounded-2xl p-12 text-center text-gray-400">Loading folders…</div>
         ) : libraryTab === 'committees' && !openCommittee ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-            {committees.map((c) => {
-              const n = counts[c.id] || 0;
-              const mine = userCommitteeIds.includes(c.id);
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => {
-                    setLibraryTab('committees');
-                    setOpenCommitteeId(c.id);
-                    setOpenFolderId(null);
-                    setOpenEventId(null);
-                  }}
-                  className="premium-card text-left rounded-2xl p-4 hover:shadow-lg hover:-translate-y-0.5 transition group"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <FolderOpen className="w-12 h-12 text-amber-400 drop-shadow-sm group-hover:scale-105 transition-transform" />
-                    {mine && (
-                      <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">
-                        Yours
-                      </span>
-                    )}
+          <div className="space-y-8">
+            {[
+              { label: 'Current committees', rows: committees.filter((c) => c.active !== false) },
+              { label: 'Earlier committees', rows: committees.filter((c) => c.active === false) },
+            ].map((group) => (
+              <div key={group.label}>
+                <h2 className="text-sm font-bold uppercase tracking-wide text-gray-500 mb-3">{group.label}</h2>
+                {group.rows.length === 0 ? (
+                  <p className="text-sm text-gray-400">None</p>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+                    {group.rows.map((c) => {
+                      const n = counts[c.id] || 0;
+                      const mine = userCommitteeIds.includes(c.id);
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => {
+                            setLibraryTab('committees');
+                            setOpenCommitteeId(c.id);
+                            setOpenFolderId(null);
+                            setOpenEventId(null);
+                          }}
+                          className="premium-card text-left rounded-2xl p-4 hover:shadow-lg hover:-translate-y-0.5 transition group"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <FolderOpen className="w-12 h-12 text-amber-400 drop-shadow-sm group-hover:scale-105 transition-transform" />
+                            {mine && (
+                              <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">
+                                Yours
+                              </span>
+                            )}
+                          </div>
+                          <h3 className="mt-3 font-bold text-gray-900 leading-snug">{c.name}</h3>
+                          <p className="text-xs text-gray-500 mt-1">
+                            {n} {n === 1 ? 'document' : 'documents'}
+                            {syncing ? ' · syncing…' : ''}
+                          </p>
+                        </button>
+                      );
+                    })}
                   </div>
-                  <h3 className="mt-3 font-bold text-gray-900 leading-snug">{c.name}</h3>
-                  <p className="text-xs text-gray-500 mt-1">
-                    {n} {n === 1 ? 'document' : 'documents'}
-                    {syncing ? ' · syncing…' : ''}
-                  </p>
-                </button>
-              );
-            })}
-            {committees.length === 0 && (
-              <p className="col-span-full text-center text-gray-400 py-8">No committees found.</p>
-            )}
+                )}
+              </div>
+            ))}
           </div>
         ) : libraryTab === 'events' && !openEventId ? (
           eventLibraryFolders.length === 0 ? (

@@ -20,6 +20,14 @@ const AnimatedEventProgress = nextDynamic(() => import('@/components/dashboard/A
   loading: () => <div className="h-24 animate-pulse rounded-xl bg-white/40" />,
 });
 
+const ChapterCalendar = nextDynamic(() => import('@/app/dashboard/calendar/page'), {
+  loading: () => <div className="h-64 animate-pulse rounded-2xl bg-white/40" />,
+});
+
+const NoticeBoard = nextDynamic(() => import('@/app/dashboard/notices/page'), {
+  loading: () => <div className="h-64 animate-pulse rounded-2xl bg-white/40" />,
+});
+
 const FacultyApprovals = nextDynamic(() => import('@/components/dashboard/FacultyApprovals'), {
   loading: () => <PortalLoadingScreen fullPage={false} message="Loading approvals…" variant="home" />,
 });
@@ -281,6 +289,19 @@ export default async function DashboardPage() {
               </div>
             )}
           </DashboardHero>
+        </AnimatedSection>
+
+        <AnimatedSection delay={0.12}>
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 mb-6 sm:mb-8">
+            <section>
+              <h3 className="text-xl sm:text-2xl font-bold dashboard-section-title mb-3">Calendar</h3>
+              <ChapterCalendar embedded />
+            </section>
+            <section>
+              <h3 className="text-xl sm:text-2xl font-bold dashboard-section-title mb-3">Notice board</h3>
+              <NoticeBoard embedded />
+            </section>
+          </div>
         </AnimatedSection>
 
         {/* Quick Access: Proposals & Tasks with badges */}
@@ -547,22 +568,6 @@ export default async function DashboardPage() {
                 description="Schedule and track meetings"
                 iconColor="green-600"
                 index={1}
-              />
-              <AnimatedDashboardCard
-                href="/dashboard/calendar"
-                iconName="Calendar"
-                title="IIChE Calendar"
-                description="Events planned by date"
-                iconColor="green-600"
-                index={2}
-              />
-              <AnimatedDashboardCard
-                href="/dashboard/notices"
-                iconName="MessageSquare"
-                title="Notice board"
-                description="Messages from HOD, faculty, and office bearers"
-                iconColor="indigo-600"
-                index={3}
               />
               {(isExecutive || isFaculty) && (
                 <AnimatedDashboardCard

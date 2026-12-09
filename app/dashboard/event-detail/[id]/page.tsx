@@ -12,6 +12,7 @@ import DashboardAtmosphere from '@/components/react-bits/DashboardAtmosphere';
 import ReminderButton from '@/components/ReminderButton';
 import StatusIndicator from '@/components/StatusIndicator';
 import EventReport from '@/components/EventReport';
+import { canUjwalaUploadIdpReport } from '@/lib/idp-event-report-access';
 import QRCode from 'qrcode';
 import EventQrScanner, { type QrScanResult } from '@/components/events/EventQrScanner';
 import { unlockScanAudio } from '@/lib/scan-feedback-audio';
@@ -1904,7 +1905,7 @@ export default function EventDetailPage() {
           event={event}
           tasks={tasks}
           eventPhotos={eventPhotos}
-          canEdit={isEC || isFaculty || isEditorial}
+          canEdit={isEC || isFaculty || isEditorial || canUjwalaUploadIdpReport(userProfile?.id, event.title)}
         />
 
         {/* Tasks */}

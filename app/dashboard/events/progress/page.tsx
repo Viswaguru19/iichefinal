@@ -10,6 +10,7 @@ import toast from 'react-hot-toast';
 import DashboardAtmosphere from '@/components/react-bits/DashboardAtmosphere';
 import PageHeader from '@/components/PageHeader';
 import { formatPortalDate, formatPortalDateTime } from '@/lib/portal-date';
+import { canUjwalaUploadIdpReport } from '@/lib/idp-event-report-access';
 import { LinkedText } from '@/components/LinkedText';
 import EventFeedbackSummary from '@/components/events/EventFeedbackSummary';
 import { mapProfileDisplayNames, profileDisplayName } from '@/lib/profile-display-names';
@@ -791,7 +792,7 @@ ${reportAdditionalDetails ? `## Additional Details\n${reportAdditionalDetails}` 
                 </div>
 
                 {/* Event Report Section - Editorial Committee Only */}
-                {isEditorialMember && (
+                {(isEditorialMember || canUjwalaUploadIdpReport(currentUser?.id, selectedEvent?.title)) && (
                   <div className="bg-white rounded-xl shadow-lg p-6 mb-6">
                     <div className="flex items-center justify-between mb-4">
                       <h3 className="text-xl font-bold text-gray-900 flex items-center gap-2">
