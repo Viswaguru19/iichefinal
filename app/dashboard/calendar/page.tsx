@@ -165,24 +165,24 @@ export default function ChapterCalendarPage({ embedded = false }: { embedded?: b
   const selectedItems = byDay.get(selected) || [];
 
   const board = (
-    <div className={embedded ? 'contents' : 'space-y-4'}>
+    <div className={embedded ? 'space-y-3' : 'space-y-4'}>
       {loading ? (
-        <div className="premium-panel rounded-2xl p-4 text-sm text-gray-500 md:[grid-area:cal-month]">Loading the calendar…</div>
+        <div className="premium-panel rounded-2xl p-4 text-sm text-gray-500">Loading the calendar…</div>
       ) : (
         <>
-        <div className={`premium-panel rounded-2xl h-full ${embedded ? 'p-3 md:[grid-area:cal-month]' : 'p-4 sm:p-5'}`}>
-          <div className={`flex items-center justify-between ${embedded ? 'gap-2 mb-2' : 'gap-3 mb-4'}`}>
+        <div className={`premium-panel rounded-2xl ${embedded ? 'p-3' : 'p-4 sm:p-5'}`}>
+          <div className={`flex flex-wrap items-center justify-between ${embedded ? 'gap-2 mb-2' : 'gap-3 mb-4'}`}>
             <button
               type="button"
-              className={`rounded-lg bg-white border font-semibold text-gray-800 ${embedded ? 'px-2 py-1 text-xs' : 'px-3 py-1.5 text-sm'}`}
+              className={`rounded-lg bg-white border font-semibold text-gray-800 shrink-0 ${embedded ? 'px-2 py-1 text-xs' : 'px-3 py-1.5 text-sm'}`}
               onClick={() => setCursor((current) => shiftMonth(current.year, current.month, -1))}
             >
               Previous
             </button>
-            <h2 className={`font-bold text-gray-900 ${embedded ? 'text-sm' : ''}`}>{monthLabel(cursor.year, cursor.month)}</h2>
+            <h2 className={`font-bold text-gray-900 text-center min-w-0 ${embedded ? 'text-sm' : ''}`}>{monthLabel(cursor.year, cursor.month)}</h2>
             <button
               type="button"
-              className={`rounded-lg bg-white border font-semibold text-gray-800 ${embedded ? 'px-2 py-1 text-xs' : 'px-3 py-1.5 text-sm'}`}
+              className={`rounded-lg bg-white border font-semibold text-gray-800 shrink-0 ${embedded ? 'px-2 py-1 text-xs' : 'px-3 py-1.5 text-sm'}`}
               onClick={() => setCursor((current) => shiftMonth(current.year, current.month, 1))}
             >
               Next
@@ -220,7 +220,7 @@ export default function ChapterCalendarPage({ embedded = false }: { embedded?: b
           </div>
         </div>
 
-        <div className={`premium-panel rounded-2xl p-4 sm:p-5 h-full ${embedded ? 'md:[grid-area:cal-day]' : ''}`}>
+        <div className="premium-panel rounded-2xl p-4 sm:p-5">
           <h2 className="font-bold text-gray-900 mb-3">
             {formatPortalDate(selected)} · {selectedItems.length} planned
           </h2>

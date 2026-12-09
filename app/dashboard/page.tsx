@@ -2,7 +2,7 @@ import { createClient } from '@/lib/supabase/server';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import nextDynamic from 'next/dynamic';
-import { Crown, Send, ClipboardList, Sparkles } from 'lucide-react';
+import { Crown, Send, ClipboardList, Sparkles, CalendarPlus } from 'lucide-react';
 import { canManageEcElection, electionCardCopy, formatExecutiveRole } from '@/lib/ec-election';
 import { canEditOtherMemberProfiles } from '@/lib/member-profile-edit';
 import { chapterHeaderName, portalRoleLabel, wingRoleLabel } from '@/lib/chapter';
@@ -34,23 +34,6 @@ const FacultyApprovals = nextDynamic(() => import('@/components/dashboard/Facult
 });
 
 export const dynamic = 'force-dynamic';
-
-function proposalStageLabel(status: string | null | undefined): string {
-  switch (status) {
-    case 'review_by_cohead':
-      return 'With the IIChE associate';
-    case 'pending_head_approval':
-      return 'With the AIChE executive';
-    case 'pending_second_head_approval':
-      return 'Waiting for a second approval';
-    case 'pending_ec_approval':
-      return 'With the office bearers';
-    case 'pending_faculty_approval':
-      return 'With faculty';
-    default:
-      return 'In approval';
-  }
-}
 
 export default async function DashboardPage() {
   const supabase = await createClient();
@@ -321,7 +304,13 @@ export default async function DashboardPage() {
             roleLine={committeeRole || null}
             actions={
               <>
-                <Link href="/dashboard/proposals" className="premium-panel rounded-2xl px-3 py-2 hover:shadow-xl transition-all border border-transparent hover:border-indigo-200 h-full">
+                <Link href="/dashboard/proposals" className={`relative premium-panel rounded-2xl px-3 py-2 hover:shadow-xl transition-all border h-full ${openProposals.length > 0 ? 'border-indigo-400' : 'border-transparent hover:border-indigo-200'}`}>
+                  {openProposals.length > 0 && (
+                    <span className="absolute -top-1 -right-1 flex h-3 w-3">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75" />
+                      <span className="relative inline-flex h-3 w-3 rounded-full bg-indigo-500" />
+                    </span>
+                  )}
                   <span className="flex items-center gap-2">
                     <span className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-md shadow-indigo-500/20">
                       <Send className="w-4 h-4 text-white" />
@@ -334,7 +323,13 @@ export default async function DashboardPage() {
                     </span>
                   </span>
                 </Link>
-                <Link href="/dashboard/tasks" className="premium-panel rounded-2xl px-3 py-2 hover:shadow-xl transition-all border border-transparent hover:border-orange-200 h-full">
+                <Link href="/dashboard/tasks" className={`relative premium-panel rounded-2xl px-3 py-2 hover:shadow-xl transition-all border h-full ${pendingTasks.length > 0 ? 'border-orange-400' : 'border-transparent hover:border-orange-200'}`}>
+                  {pendingTasks.length > 0 && (
+                    <span className="absolute -top-1 -right-1 flex h-3 w-3">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75" />
+                      <span className="relative inline-flex h-3 w-3 rounded-full bg-orange-500" />
+                    </span>
+                  )}
                   <span className="flex items-center gap-2">
                     <span className="w-8 h-8 rounded-lg bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center shadow-md shadow-orange-500/20">
                       <ClipboardList className="w-4 h-4 text-white" />
@@ -344,6 +339,17 @@ export default async function DashboardPage() {
                       <span className="block text-[11px] text-gray-500">
                         {pendingTasks.length > 0 ? `${pendingTasks.length} for your wing` : 'Your wing tasks'}
                       </span>
+                    </span>
+                  </span>
+                </Link>
+                <Link href="/dashboard/propose-event" className="premium-panel rounded-2xl px-3 py-2 hover:shadow-xl transition-all border border-transparent hover:border-purple-200 h-full">
+                  <span className="flex items-center gap-2">
+                    <span className="w-8 h-8 rounded-lg bg-gradient-to-br from-purple-500 to-fuchsia-600 flex items-center justify-center shadow-md shadow-purple-500/20">
+                      <CalendarPlus className="w-4 h-4 text-white" />
+                    </span>
+                    <span>
+                      <span className="block text-sm font-bold text-gray-900">Propose</span>
+                      <span className="block text-[11px] text-gray-500">New event</span>
                     </span>
                   </span>
                 </Link>
@@ -361,65 +367,27 @@ export default async function DashboardPage() {
           </DashboardHero>
         </AnimatedSection>
 
+        {eventsWithTasks.length > 0 && (
+          <AnimatedSection delay={0.11}>
+            <div className="mb-6 sm:mb-8">
+              <h3 className="text-xl sm:text-2xl font-bold dashboard-section-title mb-3 sm:mb-4">Event Progress</h3>
+              <div className="premium-card rounded-2xl shadow-lg p-4 sm:p-6">
+                <AnimatedEventProgress events={eventsWithTasks} />
+              </div>
+            </div>
+          </AnimatedSection>
+        )}
+
         <AnimatedSection delay={0.12}>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4 md:[grid-template-areas:'cal-title_notice-title'_'cal-month_notice-post'_'cal-day_notice-list']">
-            <h3 className="text-xl sm:text-2xl font-bold dashboard-section-title md:[grid-area:cal-title]">Calendar</h3>
-            <ChapterCalendar embedded />
-            <h3 className="text-xl sm:text-2xl font-bold dashboard-section-title md:[grid-area:notice-title]">Notice board</h3>
-            <NoticeBoard embedded />
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 sm:mb-8 items-stretch">
-            <div className="premium-panel rounded-2xl p-4 h-full">
-              <div className="flex items-center justify-between gap-3 mb-2">
-                <h4 className="font-bold text-gray-900 text-sm">Proposed events</h4>
-                <Link href="/dashboard/proposals" className="text-xs font-semibold text-teal-700">Open proposals</Link>
-              </div>
-              {openProposals.length === 0 ? (
-                <p className="text-sm text-gray-500">No event is waiting for approval.</p>
-              ) : (
-                <ul className="space-y-2">
-                  {openProposals.map((proposal) => {
-                    const committee = Array.isArray(proposal.committees) ? proposal.committees[0] : proposal.committees;
-                    return (
-                      <li key={proposal.id} className="rounded-xl border border-gray-200 bg-white px-3 py-2">
-                        <p className="text-sm font-semibold text-gray-900">{proposal.title || 'Event'}</p>
-                        <p className="text-xs text-gray-500 mt-0.5">
-                          {committee?.name || 'Wing'} · {proposalStageLabel(proposal.status)}
-                        </p>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-            <div className="premium-panel rounded-2xl p-4 h-full">
-              <div className="flex items-center justify-between gap-3 mb-2">
-                <h4 className="font-bold text-gray-900 text-sm">Wing tasks</h4>
-                <Link href="/dashboard/tasks" className="text-xs font-semibold text-teal-700">Open tasks</Link>
-              </div>
-              {pendingTasks.length === 0 ? (
-                <p className="text-sm text-gray-500">No open task for your wing.</p>
-              ) : (
-                <ul className="space-y-2">
-                  {pendingTasks.slice(0, 6).map((task: any) => {
-                    const eventTitle = Array.isArray(task.event) ? task.event[0]?.title : task.event?.title;
-                    const wingName = Array.isArray(task.assigned_committee)
-                      ? task.assigned_committee[0]?.name
-                      : task.assigned_committee?.name;
-                    return (
-                      <li key={task.id} className="rounded-xl border border-gray-200 bg-white px-3 py-2">
-                        <p className="text-sm font-semibold text-gray-900">{task.title}</p>
-                        <p className="text-xs text-gray-500 mt-0.5">
-                          {wingName || 'Wing'}
-                          {eventTitle ? ` · ${eventTitle}` : ''}
-                          {task.status ? ` · ${String(task.status).replace(/_/g, ' ')}` : ''}
-                        </p>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6 mb-6 sm:mb-8 items-start">
+            <section className="min-w-0 space-y-3">
+              <h3 className="text-xl sm:text-2xl font-bold dashboard-section-title">Calendar</h3>
+              <ChapterCalendar embedded />
+            </section>
+            <section className="min-w-0 space-y-3">
+              <h3 className="text-xl sm:text-2xl font-bold dashboard-section-title">Notice board</h3>
+              <NoticeBoard embedded />
+            </section>
           </div>
         </AnimatedSection>
 
@@ -461,16 +429,7 @@ export default async function DashboardPage() {
           </div>
         </AnimatedSection>
 
-        {/* Event Progress Section */}
-        <AnimatedSection delay={0.3}>
-          <div className="mb-6 sm:mb-8">
-            <h3 className="text-xl sm:text-2xl font-bold dashboard-section-title mb-3 sm:mb-4">Event Progress</h3>
-            <div className="premium-card rounded-2xl shadow-lg p-4 sm:p-6">
-              <AnimatedEventProgress events={eventsWithTasks} />
-            </div>
-          </div>
-        </AnimatedSection>
-
+        {/* Quick Access */}
         {!isStudent && (
           <AnimatedSection delay={0.4}>
             <div className="grid md:grid-cols-2 gap-6 mb-8">
