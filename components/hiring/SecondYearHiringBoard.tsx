@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import ApplicationFileView from '@/components/hiring/ApplicationFileView';
@@ -661,6 +661,12 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
     if (webWing) add(webWing.id, 'Web · everyone');
     return targets;
   }
+  const allottedByWing = committees.map((wing) => ({
+    wing,
+    people: applications
+      .filter((app) => app.selected_committee_id === wing.id)
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  }));
   const allottedRows = visible.filter((app) => app.selected_committee_id);
   const rejectedRows = visible.filter((app) => hasMarks(app) && !app.selected_committee_id);
   const waitingRows = visible.filter((app) => !hasMarks(app) && !app.selected_committee_id);
@@ -811,6 +817,48 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
 
       {tab === 'applicants' && (
       <>
+      <div className="space-y-3">
+        <h2 className="font-bold text-gray-900">
+          Allotted by committee · {allottedByWing.reduce((count, group) => count + group.people.length, 0)}
+        </h2>
+        <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-3">
+          {allottedByWing.map(({ wing, people }) => (
+            <div key={wing.id} className="rounded-2xl border border-emerald-100 bg-white/90 p-3">
+              <h3 className="font-semibold text-gray-900 text-sm leading-snug" title={wing.name}>
+                {wing.name}
+              </h3>
+              <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-700 mt-1">
+                {people.length} allotted
+              </p>
+              {people.length === 0 ? (
+                <p className="text-xs text-gray-400 mt-2">None yet</p>
+              ) : (
+                <ul className="mt-2 space-y-1">
+                  {people.map((person) => (
+                    <li key={person.id} className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        className="text-sm font-semibold text-emerald-800 hover:underline text-left"
+                        onClick={() => openApplicant(person)}
+                      >
+                        {person.name}
+                      </button>
+                      <button
+                        type="button"
+                        className="text-xs text-rose-700 shrink-0"
+                        onClick={() => removeFromHiring(person)}
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+
       <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-3">
         {committees.map((wing) => (
           <div key={wing.id} className="rounded-2xl border border-white/70 bg-white/80 p-3">
@@ -959,14 +1007,25 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
             </tr>
           </thead>
           <tbody>
-            {allottedRows.length > 0 && (
-              <tr>
-                <td colSpan={4} className="px-4 py-2 text-xs font-bold uppercase tracking-wide text-emerald-800 bg-emerald-100">
-                  Allotted · {allottedRows.length}
-                </td>
-              </tr>
-            )}
-            {renderRows(allottedRows, 1)}
+            {(() => {
+              let start = 1;
+              return committees.map((wing) => {
+                const people = allottedRows.filter((app) => app.selected_committee_id === wing.id);
+                if (people.length === 0) return null;
+                const rowStart = start;
+                start += people.length;
+                return (
+                  <Fragment key={wing.id}>
+                    <tr>
+                      <td colSpan={4} className="px-4 py-2 text-xs font-bold uppercase tracking-wide text-emerald-800 bg-emerald-100">
+                        {wing.name} · {people.length}
+                      </td>
+                    </tr>
+                    {renderRows(people, rowStart)}
+                  </Fragment>
+                );
+              });
+            })()}
             {rejectedRows.length > 0 && (
               <tr>
                 <td colSpan={4} className="px-4 py-2 text-xs font-bold uppercase tracking-wide text-rose-800 bg-rose-100">
