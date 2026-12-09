@@ -4,6 +4,11 @@
 ALTER TABLE public.hiring_applications
   ADD COLUMN IF NOT EXISTS removed_at timestamptz;
 
+ALTER TABLE public.hiring_applications DROP CONSTRAINT IF EXISTS hiring_applications_status_check;
+ALTER TABLE public.hiring_applications
+  ADD CONSTRAINT hiring_applications_status_check
+  CHECK (status = ANY (ARRAY['pending'::text, 'shortlisted'::text, 'interview'::text, 'selected'::text, 'rejected'::text, 'removed'::text]));
+
 CREATE OR REPLACE FUNCTION public.remove_hiring_applicant(p_application_id uuid)
 RETURNS json
 LANGUAGE plpgsql

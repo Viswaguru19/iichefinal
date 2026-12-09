@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { createClient } from '@/lib/supabase/client';
 import ApplicationFileView from '@/components/hiring/ApplicationFileView';
 import { isApplicationEmail } from '@/lib/hiring-application-email';
@@ -370,14 +371,18 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
     const { data, error } = await supabase.rpc('remove_hiring_applicant', { p_application_id: app.id });
     setSaving(false);
     if (error) {
+      toast.error(error.message);
       setMessage(error.message);
       return;
     }
     const res = data as { ok?: boolean; error?: string };
     if (!res?.ok) {
-      setMessage(res?.error || 'Could not remove them');
+      const reason = res?.error || 'Could not remove them';
+      toast.error(reason);
+      setMessage(reason);
       return;
     }
+    toast.success(`${app.name} removed from hiring`);
     if (draft?.id === app.id) {
       setDraft(null);
       setOpenId(null);
