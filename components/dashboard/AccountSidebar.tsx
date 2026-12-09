@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import { Briefcase, Calendar, ChevronLeft, ClipboardList, LogOut, Moon, Sun, User } from 'lucide-react';
+import { Briefcase, Calendar, ChevronLeft, ClipboardList, LogOut, Megaphone, Moon, Sun, User } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 
 const NotificationBell = dynamic(() => import('@/components/dashboard/NotificationBell'), {
@@ -83,6 +83,14 @@ export default function AccountSidebar({
       <Link href="/dashboard/meetings" className={itemClass} title="Meetings">
         <Calendar className="w-5 h-5" aria-hidden />
         <span className="text-[10px] font-medium leading-none">Meetings</span>
+      </Link>
+      <Link href="/dashboard/calendar" className={itemClass} title="Calendar">
+        <Calendar className="w-5 h-5" aria-hidden />
+        <span className="text-[10px] font-medium leading-none">Calendar</span>
+      </Link>
+      <Link href="/dashboard/notices" className={itemClass} title="Notice board">
+        <Megaphone className="w-5 h-5" aria-hidden />
+        <span className="text-[10px] font-medium leading-none">Notices</span>
       </Link>
       {showHiring && (
         <Link href="/dashboard/hiring" className={itemClass} title="Hiring">

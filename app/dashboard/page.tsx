@@ -548,6 +548,22 @@ export default async function DashboardPage() {
                 iconColor="green-600"
                 index={1}
               />
+              <AnimatedDashboardCard
+                href="/dashboard/calendar"
+                iconName="Calendar"
+                title="IIChE Calendar"
+                description="Events planned by date"
+                iconColor="green-600"
+                index={2}
+              />
+              <AnimatedDashboardCard
+                href="/dashboard/notices"
+                iconName="MessageSquare"
+                title="Notice board"
+                description="Messages from HOD, faculty, and office bearers"
+                iconColor="indigo-600"
+                index={3}
+              />
               {(isExecutive || isFaculty) && (
                 <AnimatedDashboardCard
                   href="/dashboard/events/workflow"
