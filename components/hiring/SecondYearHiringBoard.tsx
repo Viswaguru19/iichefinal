@@ -110,6 +110,10 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
   const [sending, setSending] = useState(false);
   const [sendingAllotment, setSendingAllotment] = useState(false);
   const [allotmentNotice, setAllotmentNotice] = useState('');
+  const [sendingNotice, setSendingNotice] = useState(false);
+  const [noticeSubject, setNoticeSubject] = useState('');
+  const [noticeDraft, setNoticeDraft] = useState('');
+  const [noticeMessage, setNoticeMessage] = useState('');
   const [message, setMessage] = useState('');
   const [callDate, setCallDate] = useState('');
   const [callTime, setCallTime] = useState('');
@@ -383,6 +387,40 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
     if (failed) parts.push(`${failed} could not be sent.`);
     setAllotmentNotice(parts.join(' '));
     onSaved();
+  }
+
+  async function sendNoticeMail() {
+    const subject = noticeSubject.trim();
+    const draftText = noticeDraft.trim();
+    if (!subject || !draftText) {
+      setNoticeMessage('Write the subject and the draft before sending.');
+      return;
+    }
+    if (applications.length === 0) {
+      setNoticeMessage('There are no applicants to mail.');
+      return;
+    }
+    if (!window.confirm(`Send this mail to all ${applications.length} applicants?`)) return;
+    setSendingNotice(true);
+    setNoticeMessage('');
+    const mail = await fetch('/api/hiring/notice-mail', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subject, draft: draftText }),
+    });
+    const mailBody = await mail.json().catch(() => ({}));
+    setSendingNotice(false);
+    if (!mail.ok) {
+      setNoticeMessage(mailBody?.error || 'Could not send the mail');
+      return;
+    }
+    const sent = Number(mailBody.sentCount || 0);
+    const missing = Array.isArray(mailBody.missing) ? mailBody.missing.length : 0;
+    const failed = Array.isArray(mailBody.failed) ? mailBody.failed.length : 0;
+    const parts = [`Sent your mail to ${sent} applicant${sent === 1 ? '' : 's'}.`];
+    if (missing) parts.push(`${missing} had no email.`);
+    if (failed) parts.push(`${failed} could not be sent.`);
+    setNoticeMessage(parts.join(' '));
   }
 
   function seatFor(applicationId: string, rows: SlotRow[] = slotRows) {
@@ -808,6 +846,40 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
             })()}
           </div>
         ))}
+      </div>
+
+      <div className="rounded-2xl border border-white/70 bg-white/90 p-4 space-y-2">
+        <h2 className="font-bold text-gray-900">Mail all applicants</h2>
+        <p className="text-sm text-gray-600">
+          This is a normal mail, separate from the allotment congratulations. {'{name}'} is filled in for each applicant.
+        </p>
+        <label className="block text-xs text-gray-600">
+          Subject
+          <input
+            className="mt-1 w-full border rounded-lg px-3 py-2 text-sm"
+            value={noticeSubject}
+            onChange={(event) => setNoticeSubject(event.target.value)}
+            placeholder="Subject"
+          />
+        </label>
+        <label className="block text-xs text-gray-600">
+          Draft
+          <textarea
+            className="mt-1 w-full border rounded-lg px-3 py-2 text-sm min-h-[140px]"
+            value={noticeDraft}
+            onChange={(event) => setNoticeDraft(event.target.value)}
+            placeholder={'Hello {name},\n\nWrite the mail here.'}
+          />
+        </label>
+        <button
+          type="button"
+          disabled={sendingNotice || applications.length === 0}
+          onClick={sendNoticeMail}
+          className="px-3 py-2 rounded-xl bg-teal-700 text-white text-sm font-semibold disabled:opacity-50"
+        >
+          {sendingNotice ? 'Sending…' : 'Send mail to all applicants'}
+        </button>
+        {noticeMessage && <p className="text-sm text-gray-700">{noticeMessage}</p>}
       </div>
 
       <div className="rounded-2xl border border-white/70 bg-white/90 overflow-x-auto">
