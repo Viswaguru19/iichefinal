@@ -59,7 +59,7 @@ export function formatInterviewSchedule(call: InterviewCall): { dateLabel: strin
 }
 
 export function interviewCallMessage(
-  person: { name: string; rollNumber?: string | null; wings?: string[] },
+  person: { name: string; rollNumber?: string | null; wings?: string[]; recruitment?: string | null },
   call: InterviewCall,
 ): { subject: string; html: string; text: string } {
   const { dateLabel, timeLabel } = formatInterviewSchedule(call);
@@ -67,10 +67,12 @@ export function interviewCallMessage(
   const location = call.location.trim();
   const note = (call.note || '').trim();
   const wings = (person.wings || []).filter(Boolean);
-  const subject = `Interview call: 2nd year wing recruitment`;
+  const recruitment = person.recruitment?.trim() || '2nd year wing recruitment';
+  const subject = `Interview call: ${recruitment}`;
   const wingLine = wings.length ? `Wing preferences: ${wings.join(', ')}` : '';
   const rollLine = person.rollNumber ? `Roll number: ${person.rollNumber}` : '';
-  const panelLine = call.panel === 1 || call.panel === 2 ? `Panel: ${call.panel}` : '';
+  const panelNumber = Number(call.panel);
+  const panelLine = Number.isInteger(panelNumber) && panelNumber >= 1 ? `Panel: ${panelNumber}` : '';
   const minutes = Number(call.minutes);
   const lengthLine = Number.isFinite(minutes) && minutes > 0 ? `Length: ${minutes} minutes` : '';
   const arrivalClock = call.startsAt && /^\d{2}:\d{2}$/.test(call.startsAt)
@@ -83,7 +85,7 @@ export function interviewCallMessage(
   const text = [
     `Hello ${name},`,
     '',
-    `You are called for an interview for 2nd year wing recruitment at ${CHAPTER_NAME}.`,
+    `You are called for an interview for ${recruitment} at ${CHAPTER_NAME}.`,
     '',
     `Date: ${dateLabel}`,
     `Time: ${timeLabel}`,
@@ -104,7 +106,7 @@ export function interviewCallMessage(
 
   const html = `
     <p>Hello ${escapeHtml(name)},</p>
-    <p>You are called for an interview for <strong>2nd year wing recruitment</strong> at ${escapeHtml(CHAPTER_NAME)}.</p>
+    <p>You are called for an interview for <strong>${escapeHtml(recruitment)}</strong> at ${escapeHtml(CHAPTER_NAME)}.</p>
     <p><strong>Date:</strong> ${escapeHtml(dateLabel)}<br/>
     <strong>Time:</strong> ${escapeHtml(timeLabel)}<br/>
     ${arrivalLine ? `<strong>${escapeHtml(arrivalLine)}</strong><br/>` : ''}

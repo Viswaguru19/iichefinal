@@ -7,7 +7,6 @@ import toast from 'react-hot-toast';
 import Link from 'next/link';
 import { Briefcase, Power, RefreshCw } from 'lucide-react';
 import { isPortalAdmin } from '@/lib/permissions';
-import HiringAccessPanel from '@/components/hiring/HiringAccessPanel';
 import DashboardAtmosphere from '@/components/react-bits/DashboardAtmosphere';
 import GradientText from '@/components/react-bits/GradientText';
 import SecondYearHiringBoard, { type HiringApplicant } from '@/components/hiring/SecondYearHiringBoard';
@@ -30,6 +29,7 @@ export default function DashboardHiringPage() {
   const [canToggle, setCanToggle] = useState(false);
   const [rubric, setRubric] = useState<RubricItem[]>(HIRING_RUBRIC);
   const [savingRubric, setSavingRubric] = useState(false);
+  const [applicantYear, setApplicantYear] = useState<'2nd' | '3rd'>('2nd');
 
   const load = useCallback(async () => {
     const {
@@ -63,6 +63,7 @@ export default function DashboardHiringPage() {
 
     if (admin) {
       await supabase.rpc('sync_second_year_hiring_applications');
+      await supabase.rpc('sync_aiche_executive_hiring_applications');
     }
 
     const { data: com } = await supabase.from('committees').select('id, name').eq('type', 'regular').eq('active', true).order('name');
@@ -96,6 +97,20 @@ export default function DashboardHiringPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    const channel = supabase
+      .channel('hiring-live-marks')
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'hiring_applications' }, (payload) => {
+        const row = payload.new as AppRow | undefined;
+        if (!row?.id) return;
+        setApplications((current) => current.map((app) => (app.id === row.id ? { ...app, ...row } : app)));
+      })
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [supabase]);
 
   const promoteLastYear = async () => {
     if (!confirm("Move last year's IIChE associates to AIChE executive in the same wing? This year's associates stay.")) return;
@@ -178,7 +193,7 @@ export default function DashboardHiringPage() {
               colors={['#0f766e', '#2563eb', '#0891b2', '#0f766e']}
               animationSpeed={8}
             >
-              2nd year hiring
+              Hiring
             </GradientText>
           </h1>
           <Link href="/dashboard" className="text-indigo-600 hover:underline text-sm">
@@ -193,10 +208,6 @@ export default function DashboardHiringPage() {
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
                 <h2 className="text-lg font-bold text-gray-900">Hiring visibility</h2>
-                <p className="text-gray-600 text-sm mt-1">
-                  Hired members join a wing as IIChE associates. Next year they become AIChE executives in that same wing.
-                  Open a name to read the application, ask the questions, enter rubric marks, and allot a wing.
-                </p>
               </div>
               <div className="flex items-center gap-2 flex-wrap">
                 <button
@@ -227,7 +238,6 @@ export default function DashboardHiringPage() {
               </div>
             </div>
             <RubricEditor rubric={rubric} saving={savingRubric} onSave={saveRubric} />
-            <HiringAccessPanel />
             {!isActive && (
               <p className="text-amber-800 text-sm mt-4 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">
                 While off, visitors see that recruitment is closed.
@@ -237,7 +247,29 @@ export default function DashboardHiringPage() {
         )}
 
         <SecondYearHiringBoard
-          applications={applications}
+          key={applicantYear}
+          title={applicantYear === '2nd' ? '2nd year applicants' : '3rd year applicants'}
+          headerExtra={
+            <div className="inline-flex rounded-xl border border-gray-200 bg-white p-1 text-sm font-semibold">
+              <button
+                type="button"
+                onClick={() => setApplicantYear('2nd')}
+                className={`px-3 py-1.5 rounded-lg ${applicantYear === '2nd' ? 'bg-indigo-700 text-white' : 'text-gray-700'}`}
+              >
+                2nd year
+              </button>
+              <button
+                type="button"
+                onClick={() => setApplicantYear('3rd')}
+                className={`px-3 py-1.5 rounded-lg ${applicantYear === '3rd' ? 'bg-indigo-700 text-white' : 'text-gray-700'}`}
+              >
+                3rd year
+              </button>
+            </div>
+          }
+          applications={applications.filter((app) =>
+            applicantYear === '3rd' ? app.year_of_study === 'AIChE executive' : app.year_of_study !== 'AIChE executive',
+          )}
           committees={Object.entries(committeeNames).map(([id, name]) => ({ id, name }))}
           rubric={rubric}
           canEmail

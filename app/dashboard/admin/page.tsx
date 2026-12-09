@@ -74,7 +74,7 @@ export default async function AdminDashboard() {
           <AdminCard href="/dashboard/admin/approvals" icon={<UserCheck />} title="User Approvals" desc="Approve & assign users" color="blue" />
           <AdminCard href="/dashboard/admin/committees" icon={<Users />} title="Edit Committees" desc="Edit committee details" color="purple" />
           <AdminCard href="/dashboard/admin/bulk-import" icon={<Users />} title="Bulk Import" desc="Import multiple users" color="indigo" />
-          <AdminCard href="/dashboard/hiring" icon={<Users />} title="Hiring Management" desc="2nd years join as IIChE Associates" color="yellow" />
+          <AdminCard href="/dashboard/hiring" icon={<Users />} title="Hiring Management" desc="2nd years and AIChE executives" color="yellow" />
           <AdminCard href="/dashboard/admin/cohead-year-transition" icon={<ArrowUpCircle />} title="Associate → Executive" desc="Same wing, next year" color="emerald" />
           <AdminCard href="/dashboard/admin/logo" icon={<ImageIcon />} title="Logo Management" desc="Upload and manage portal logo" color="pink" />
           <AdminCard href="/dashboard/admin/slideshow" icon={<ImageIcon />} title="Slideshow" desc="Manage homepage slideshow" color="teal" />

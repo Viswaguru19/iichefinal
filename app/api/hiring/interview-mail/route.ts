@@ -14,6 +14,7 @@ type AppRow = {
   roll_number?: string | null;
   application_file?: string | null;
   resume?: string | null;
+  year_of_study?: string | null;
   preference_1_id?: string | null;
   preference_2_id?: string | null;
   preference_3_id?: string | null;
@@ -74,7 +75,7 @@ export async function POST(request: Request) {
     const slot = slots[raw.id];
     const time = String(slot?.time || '').trim();
     const panel = Number(slot?.panel);
-    if (!/^\d{2}:\d{2}$/.test(time) || (panel !== 1 && panel !== 2)) {
+    if (!/^\d{2}:\d{2}$/.test(time) || !Number.isInteger(panel) || panel < 1 || panel > 8) {
       failed.push({ id: raw.id, name, error: 'No interview slot' });
       continue;
     }
@@ -83,7 +84,12 @@ export async function POST(request: Request) {
       .map((id) => (id ? names[id] : ''))
       .filter(Boolean);
     const message = interviewCallMessage(
-      { name, rollNumber: raw.roll_number, wings },
+      {
+        name,
+        rollNumber: raw.roll_number,
+        wings,
+        recruitment: raw.year_of_study === 'AIChE executive' ? 'AIChE executive recruitment' : '2nd year wing recruitment',
+      },
       personCall,
     );
     const result = await sendEmail(email, message.subject, message.html, { text: message.text });

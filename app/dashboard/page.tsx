@@ -450,7 +450,7 @@ export default async function DashboardPage() {
                   href="/dashboard/hiring"
                   iconName="Users"
                   title="Hiring"
-                  description="2nd year wing recruitment"
+                  description="2nd years and AIChE executives"
                   gradient
                   gradientFrom="amber-500"
                   gradientTo="orange-600"
@@ -480,7 +480,7 @@ export default async function DashboardPage() {
                 href="/dashboard/hiring"
                 iconName="Users"
                 title="Hiring"
-                description="2nd year wing recruitment"
+                description="2nd years and AIChE executives"
                 gradient
                 gradientFrom="amber-500"
                 gradientTo="orange-600"

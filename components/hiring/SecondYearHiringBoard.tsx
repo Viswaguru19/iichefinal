@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Check } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { createClient } from '@/lib/supabase/client';
@@ -27,7 +27,7 @@ export type HiringApplicant = {
   resume?: string | null;
   cover_letter?: string | null;
   interview_notes?: string | null;
-  interview_call?: { date?: string; time?: string; location?: string; sent_at?: string; note?: string; panel?: number; minutes?: number } | null;
+  interview_call?: { date?: string; time?: string; location?: string; sent_at?: string; note?: string; panel?: number; panelCount?: number; minutes?: number } | null;
   rubric?: Record<string, number> | null;
   preference_1_id?: string | null;
   preference_2_id?: string | null;
@@ -37,20 +37,44 @@ export type HiringApplicant = {
   committee_scores?: Record<string, number> | null;
 };
 
-type HiringQuestion = { id: string; committee_id: string; prompt: string };
-
 type Props = {
   applications: HiringApplicant[];
   committees: HiringCommittee[];
   rubric?: RubricItem[];
   canEmail?: boolean;
   onSaved: () => void;
+  title?: string;
+  headerExtra?: ReactNode;
 };
 
 const DEFAULT_CALL_NOTE = 'Carry your college ID card.';
-const INTERVIEW_PANELS = 2;
+const MIN_PANELS = 1;
+const MAX_PANELS = 8;
 
-type SlotRow = { time: string; panels: [string | null, string | null] };
+type SlotRow = { time: string; panels: (string | null)[] };
+
+function clampPanelCount(value: number): number {
+  const count = Math.round(Number(value));
+  if (!Number.isFinite(count)) return 2;
+  return Math.min(MAX_PANELS, Math.max(MIN_PANELS, count));
+}
+
+function blankPanels(count: number, first?: string | null): (string | null)[] {
+  const panels = Array.from({ length: count }, () => null as string | null);
+  if (first) panels[0] = first;
+  return panels;
+}
+
+function fitPanels(panels: (string | null)[], count: number): (string | null)[] {
+  const next = panels.slice(0, count);
+  while (next.length < count) next.push(null);
+  return next;
+}
+
+function savedPanel(value: unknown): number {
+  const panel = Number(value);
+  return Number.isInteger(panel) && panel >= MIN_PANELS && panel <= MAX_PANELS ? panel : 0;
+}
 
 function minutesOfSlot(time: string): number {
   const [hour, minute] = time.split(':').map(Number);
@@ -101,7 +125,7 @@ function wingNickname(name: string): string {
   return name.replace(/\s+wing$/i, '').trim() || name;
 }
 
-export default function SecondYearHiringBoard({ applications, committees, rubric = HIRING_RUBRIC, canEmail = false, onSaved }: Props) {
+export default function SecondYearHiringBoard({ applications, committees, rubric = HIRING_RUBRIC, canEmail = false, onSaved, title = 'Applicants', headerExtra }: Props) {
   const supabase = useMemo(() => createClient(), []);
   const [wingId, setWingId] = useState<string | null>(null);
   const [ranks, setRanks] = useState<number[]>([1, 2, 3]);
@@ -122,13 +146,14 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
   const [callLocation, setCallLocation] = useState('');
   const [callNote, setCallNote] = useState(DEFAULT_CALL_NOTE);
   const [slotRows, setSlotRows] = useState<SlotRow[]>([]);
+  const [panelCount, setPanelCount] = useState(2);
   const slotsHydrated = useRef(false);
   const slotRowsRef = useRef<SlotRow[]>([]);
   slotRowsRef.current = slotRows;
-  const [tab, setTab] = useState<'applicants' | 'questions'>('applicants');
-  const [questions, setQuestions] = useState<HiringQuestion[]>([]);
-  const [questionWingId, setQuestionWingId] = useState('');
-  const [newQuestion, setNewQuestion] = useState('');
+  const draftRef = useRef<HiringApplicant | null>(null);
+  const marksDirty = useRef(false);
+  const markTimer = useRef<number | null>(null);
+  draftRef.current = draft;
 
   const names = useMemo(
     () => Object.fromEntries(committees.map((c) => [c.id, c.name])),
@@ -138,19 +163,6 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
     () => committees.find((wing) => wing.name.toLowerCase().includes('web')) || null,
     [committees],
   );
-
-  useEffect(() => {
-    supabase
-      .from('hiring_questions')
-      .select('id, committee_id, prompt')
-      .order('created_at')
-      .then(({ data }) => setQuestions((data as HiringQuestion[]) || []));
-  }, [supabase]);
-
-  useEffect(() => {
-    if (!questionWingId && committees[0]) setQuestionWingId(committees[0].id);
-  }, [committees, questionWingId]);
-
   useEffect(() => {
     if (slotsHydrated.current) return;
     let cancelled = false;
@@ -160,12 +172,17 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
       .then(({ data }) => {
         if (cancelled || slotsHydrated.current) return;
         slotsHydrated.current = true;
+        const visibleIds = new Set(applications.map((row) => row.id));
         const scheduled = ((data || []) as Pick<HiringApplicant, 'id' | 'interview_call'>[]).filter((app) => {
           const call = app.interview_call;
-          const panel = Number(call?.panel);
-          return Boolean(call?.time) && (panel === 1 || panel === 2);
+          return visibleIds.has(app.id) && Boolean(call?.time) && savedPanel(call?.panel) > 0;
         });
         if (scheduled.length === 0) return;
+        const count = clampPanelCount(Math.max(
+          ...scheduled.map((app) => Number(app.interview_call?.panelCount) || 0),
+          ...scheduled.map((app) => savedPanel(app.interview_call?.panel)),
+        ));
+        setPanelCount(count);
         const first = scheduled[0].interview_call;
         if (first?.date) setCallDate(first.date);
         if (first?.location) setCallLocation(first.location);
@@ -176,11 +193,11 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
         if (start) setCallTime(start);
         setSlotRows(
           times.map((time) => {
-            const panels: [string | null, string | null] = [null, null];
+            const panels = blankPanels(count);
             for (const app of scheduled) {
               if (app.interview_call?.time !== time) continue;
-              const panel = Number(app.interview_call?.panel);
-              if (panel === 1 || panel === 2) panels[panel - 1] = app.id;
+              const panel = savedPanel(app.interview_call?.panel);
+              if (panel >= 1 && panel <= count) panels[panel - 1] = app.id;
             }
             return { time, panels };
           }),
@@ -189,7 +206,7 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
     return () => {
       cancelled = true;
     };
-  }, [supabase]);
+  }, [applications, supabase]);
 
   const ranked = useMemo(() => {
     return [...applications].sort((a, b) => {
@@ -239,10 +256,23 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
   useEffect(() => {
     if (!openId) return;
     const fresh = applications.find((app) => app.id === openId);
-    if (!fresh || !isApplicationEmail(fresh.email)) return;
+    if (!fresh) return;
     setDraft((current) => {
-      if (!current || current.id !== openId || isApplicationEmail(current.email)) return current;
-      return { ...current, email: fresh.email || '' };
+      if (!current || current.id !== openId) return current;
+      const withEmail = !isApplicationEmail(current.email) && isApplicationEmail(fresh.email)
+        ? { ...current, email: fresh.email || '' }
+        : current;
+      if (marksDirty.current) return withEmail === current ? current : withEmail;
+      const sameRubric = JSON.stringify(withEmail.rubric || {}) === JSON.stringify(fresh.rubric || {});
+      const sameScores = JSON.stringify(committeeScores(withEmail.committee_scores)) === JSON.stringify(committeeScores(fresh.committee_scores));
+      const sameNotes = (withEmail.interview_notes || '') === (fresh.interview_notes || '');
+      if (sameRubric && sameScores && sameNotes) return withEmail === current ? current : withEmail;
+      return {
+        ...withEmail,
+        rubric: { ...(fresh.rubric || {}) },
+        committee_scores: committeeScores(fresh.committee_scores),
+        interview_notes: fresh.interview_notes || '',
+      };
     });
   }, [applications, openId]);
 
@@ -278,63 +308,49 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
     onSaved();
   }
 
-  async function saveMarks() {
-    if (!draft) return;
-    setSaving(true);
-    setMessage('');
+  function marksMatch(left: HiringApplicant, right: HiringApplicant) {
+    return JSON.stringify(left.rubric || {}) === JSON.stringify(right.rubric || {})
+      && JSON.stringify(committeeScores(left.committee_scores)) === JSON.stringify(committeeScores(right.committee_scores))
+      && (left.interview_notes || '') === (right.interview_notes || '');
+  }
+
+  async function persistMarks(snapshot: HiringApplicant, announce: boolean) {
     const { error } = await supabase
       .from('hiring_applications')
       .update({
-        rubric: draft.rubric || {},
-        committee_scores: committeeScores(draft.committee_scores),
-        interview_notes: draft.interview_notes || null,
-        asked_question_ids: draft.asked_question_ids || [],
-        ...(isApplicationEmail(draft.email) ? { email: draft.email.trim().toLowerCase() } : {}),
+        rubric: snapshot.rubric || {},
+        committee_scores: committeeScores(snapshot.committee_scores),
+        interview_notes: snapshot.interview_notes || null,
+        asked_question_ids: snapshot.asked_question_ids || [],
+        ...(isApplicationEmail(snapshot.email) ? { email: snapshot.email.trim().toLowerCase() } : {}),
         updated_at: new Date().toISOString(),
       })
-      .eq('id', draft.id);
-    setSaving(false);
+      .eq('id', snapshot.id);
+    const latest = draftRef.current;
+    if (latest && latest.id === snapshot.id && marksMatch(latest, snapshot)) marksDirty.current = false;
+    if (announce) setSaving(false);
     if (error) {
-      setMessage(error.message);
+      if (announce) setMessage(error.message);
       return;
     }
-    setMessage('Marks saved');
-    onSaved();
+    if (announce) setMessage('Marks saved');
   }
 
-  async function toggleAsked(questionId: string) {
+  function scheduleMarkSave(next: HiringApplicant) {
+    marksDirty.current = true;
+    draftRef.current = next;
+    if (markTimer.current) window.clearTimeout(markTimer.current);
+    markTimer.current = window.setTimeout(() => {
+      void persistMarks(next, false);
+    }, 350);
+  }
+
+  async function saveMarks() {
     if (!draft) return;
-    const current = draft.asked_question_ids || [];
-    const next = current.includes(questionId)
-      ? current.filter((id) => id !== questionId)
-      : [...current, questionId];
-    setDraft({ ...draft, asked_question_ids: next });
-    await supabase.from('hiring_applications').update({ asked_question_ids: next }).eq('id', draft.id);
-  }
-
-  async function addQuestion() {
-    const prompt = newQuestion.trim();
-    if (!questionWingId || !prompt) return;
-    const { data, error } = await supabase
-      .from('hiring_questions')
-      .insert({ committee_id: questionWingId, prompt })
-      .select('id, committee_id, prompt')
-      .single();
-    if (error || !data) {
-      setMessage(error?.message || 'Could not add the question');
-      return;
-    }
-    setQuestions((current) => [...current, data as HiringQuestion]);
-    setNewQuestion('');
-  }
-
-  async function removeQuestion(id: string) {
-    const { error } = await supabase.from('hiring_questions').delete().eq('id', id);
-    if (error) {
-      setMessage(error.message);
-      return;
-    }
-    setQuestions((current) => current.filter((question) => question.id !== id));
+    if (markTimer.current) window.clearTimeout(markTimer.current);
+    setSaving(true);
+    setMessage('');
+    await persistMarks(draft, true);
   }
 
   async function allot(committeeId: string) {
@@ -469,7 +485,7 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
         if (id) assigned.set(id, { time: row.time, panel: index + 1 });
       });
     });
-    const previous = applications.filter((app) => app.interview_call?.panel === 1 || app.interview_call?.panel === 2);
+    const previous = applications.filter((app) => savedPanel(app.interview_call?.panel) > 0);
     await Promise.all([
       ...[...assigned].map(([id, slot]) => {
         const existing = applications.find((app) => app.id === id)?.interview_call;
@@ -480,6 +496,7 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
               date: callDate,
               time: slot.time,
               panel: slot.panel,
+              panelCount: rows[0]?.panels.length || panelCount,
               minutes: minutesPer,
               location: callLocation.trim(),
               note: callNote,
@@ -511,19 +528,26 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
     void persistSlots(rows);
   }
 
+  function changePanelCount(value: number) {
+    const count = clampPanelCount(value);
+    setPanelCount(count);
+    if (slotRowsRef.current.length === 0) return;
+    applySlots(slotRowsRef.current.map((row) => ({ ...row, panels: fitPanels(row.panels, count) })));
+  }
+
   function fillSlots() {
     if (!callDate || !/^\d{2}:\d{2}$/.test(callTime)) {
       setMessage('Set the interview date and starting time first.');
       return;
     }
     const people = visible.filter((app) => !app.selected_committee_id).map((app) => app.id);
-    const count = Math.max(1, Math.ceil(people.length / INTERVIEW_PANELS));
+    const count = Math.max(1, Math.ceil(people.length / panelCount));
     const rows: SlotRow[] = Array.from({ length: count }, (_, index) => ({
       time: addMinutes(callTime, index * minutesPer),
-      panels: [people[index * 2] || null, people[index * 2 + 1] || null],
+      panels: Array.from({ length: panelCount }, (_, panel) => people[index * panelCount + panel] || null),
     }));
     applySlots(rows);
-    setMessage(`Filled ${people.length} people across 2 panels, ${minutesPer} minutes each.`);
+    setMessage(`Filled ${people.length} people across ${panelCount} panel${panelCount === 1 ? '' : 's'}, ${minutesPer} minutes each.`);
   }
 
   function addSlot(forApplicationId?: string) {
@@ -533,11 +557,11 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
     }
     const nextIndex = slotRows.length;
     const time = addMinutes(callTime, nextIndex * minutesPer);
-    const panels: [string | null, string | null] = [forApplicationId || null, null];
+    const panels = blankPanels(panelCount, forApplicationId);
     const without = forApplicationId
       ? slotRows.map((row) => ({
           ...row,
-          panels: row.panels.map((id) => (id === forApplicationId ? null : id)) as [string | null, string | null],
+          panels: row.panels.map((id) => (id === forApplicationId ? null : id)),
         }))
       : slotRows;
     applySlots([...without, { time, panels }]);
@@ -546,7 +570,7 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
   function placeInSlot(applicationId: string, rowIndex: number, panelIndex: number) {
     const rows = slotRows.map((row) => ({
       ...row,
-      panels: [...row.panels] as [string | null, string | null],
+      panels: [...row.panels],
     }));
     const target = rows[rowIndex];
     if (!target || target.panels[panelIndex] === applicationId) return;
@@ -579,7 +603,7 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
       return false;
     });
     if (missingSlot.length > 0) {
-      setMessage('Add a slot for each person before sending. A time can be shared by only 2 people, one on each panel.');
+      setMessage(`Add a slot for each person before sending. A time can be shared by ${panelCount} people, one on each panel.`);
       return;
     }
     const people = applications.filter((app) => ids.includes(app.id));
@@ -747,81 +771,12 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
       );
     });
 
-  const wingQuestions = questions.filter((question) => question.committee_id === questionWingId);
-
   return (
     <div className="space-y-6">
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={() => setTab('applicants')}
-          className={`px-4 py-2 rounded-xl text-sm font-semibold ${tab === 'applicants' ? 'bg-teal-700 text-white' : 'bg-white/80 text-gray-700'}`}
-        >
-          Applicants
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('questions')}
-          className={`px-4 py-2 rounded-xl text-sm font-semibold ${tab === 'questions' ? 'bg-teal-700 text-white' : 'bg-white/80 text-gray-700'}`}
-        >
-          Questions
-        </button>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-bold text-gray-900">{title}</h2>
+        {headerExtra}
       </div>
-
-      {tab === 'questions' && (
-        <div className="rounded-2xl border border-white/70 bg-white/90 p-4 space-y-4">
-          <div>
-            <h2 className="font-bold text-gray-900">Questions by wing</h2>
-            <p className="text-sm text-gray-600 mt-1">
-              An applicant sees questions from their three wings, plus one Web question for everyone.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {committees.map((wing) => (
-              <button
-                key={wing.id}
-                type="button"
-                onClick={() => setQuestionWingId(wing.id)}
-                className={`px-3 py-1.5 rounded-lg text-sm font-semibold ${
-                  questionWingId === wing.id ? 'bg-teal-700 text-white' : 'bg-gray-100 text-gray-700'
-                }`}
-              >
-                {wingNickname(wing.name)}
-                {webWing?.id === wing.id ? ' · everyone' : ''}
-              </button>
-            ))}
-          </div>
-          <ul className="space-y-2">
-            {wingQuestions.map((question) => (
-              <li key={question.id} className="flex items-start justify-between gap-3 rounded-xl border border-gray-200 px-3 py-2">
-                <p className="text-sm text-gray-800">{question.prompt}</p>
-                <button type="button" className="text-sm text-rose-600 shrink-0" onClick={() => removeQuestion(question.id)}>
-                  Remove
-                </button>
-              </li>
-            ))}
-            {wingQuestions.length === 0 && <li className="text-sm text-gray-500">No questions for this wing yet.</li>}
-          </ul>
-          <div className="flex flex-col sm:flex-row gap-2">
-            <textarea
-              className="flex-1 border rounded-lg px-3 py-2 text-sm min-h-[72px]"
-              value={newQuestion}
-              onChange={(event) => setNewQuestion(event.target.value)}
-              placeholder="Add a question for this wing"
-            />
-            <button
-              type="button"
-              onClick={addQuestion}
-              className="px-4 py-2 rounded-xl bg-teal-700 text-white text-sm font-semibold self-start"
-            >
-              Add question
-            </button>
-          </div>
-        </div>
-      )}
-
-      {tab === 'applicants' && (
-      <>
       <div className="space-y-3">
         <h2 className="font-bold text-gray-900">
           Allotted by committee · {allottedByWing.reduce((count, group) => count + group.people.length, 0)}
@@ -1057,10 +1012,19 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
       {canEmail && (
         <div className="rounded-2xl border border-white/70 bg-white/90 p-4 space-y-3">
           <h2 className="font-bold text-gray-900">Interview call</h2>
-          <p className="text-sm text-gray-600">
-            Two panels run at the same time. Each slot fits 2 people, one on each panel. Slots in the first hour are asked to arrive at the start. Later slots are asked to be there 30 minutes after the start.
-          </p>
           <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-2">
+            <label className="text-xs text-gray-600">
+              Number of panels
+              <select
+                className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm"
+                value={panelCount}
+                onChange={(event) => changePanelCount(Number(event.target.value))}
+              >
+                {Array.from({ length: MAX_PANELS }, (_, index) => index + 1).map((count) => (
+                  <option key={count} value={count}>{count}</option>
+                ))}
+              </select>
+            </label>
             <label className="text-xs text-gray-600">
               Interview date
               <input type="date" className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm" value={callDate} onChange={(event) => setCallDate(event.target.value)} />
@@ -1126,8 +1090,9 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
                 <thead className="text-left text-xs uppercase tracking-wide text-gray-500">
                   <tr>
                     <th className="py-2 pr-3">Time</th>
-                    <th className="py-2 pr-3">Panel 1</th>
-                    <th className="py-2">Panel 2</th>
+                    {Array.from({ length: panelCount }, (_, index) => (
+                      <th key={index} className="py-2 pr-3">Panel {index + 1}</th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
@@ -1155,7 +1120,7 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
                                 const nextId = event.target.value;
                                 if (!nextId) {
                                   const rows = slotRows.map((slot, index) => index === rowIndex
-                                    ? { ...slot, panels: slot.panels.map((id, panel) => (panel === panelIndex ? null : id)) as [string | null, string | null] }
+                                    ? { ...slot, panels: slot.panels.map((id, panel) => (panel === panelIndex ? null : id)) }
                                     : slot);
                                   applySlots(rows);
                                   return;
@@ -1187,8 +1152,6 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
           </button>
           {message && <p className="text-sm text-gray-800">{message}</p>}
         </div>
-      )}
-      </>
       )}
 
       {draft && openId === draft.id && (
@@ -1287,77 +1250,6 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
               </button>
             </div>
 
-            <div className="mt-6 space-y-4">
-              <h3 className="font-semibold">Questions to ask</h3>
-              <p className="text-sm text-gray-600">
-                These come from the three wing choices. Everyone also gets the Web questions. Select only the ones you are asking.
-              </p>
-              {(() => {
-                const groups: { id: string; label: string }[] = [];
-                const addGroup = (id?: string | null, label?: string) => {
-                  if (!id || groups.some((group) => group.id === id)) return;
-                  groups.push({ id, label: label || wingNickname(names[id] || 'Wing') });
-                };
-                addGroup(draft.preference_1_id, `First · ${nick(draft.preference_1_id)}`);
-                addGroup(draft.preference_2_id, `Second · ${nick(draft.preference_2_id)}`);
-                addGroup(draft.preference_3_id, `Third · ${nick(draft.preference_3_id)}`);
-                if (webWing) addGroup(webWing.id, 'Web · everyone');
-                const asked = new Set(draft.asked_question_ids || []);
-                const asking = questions.filter((question) => asked.has(question.id));
-                const webAsked = webWing ? asking.some((question) => question.committee_id === webWing.id) : true;
-                return (
-                  <>
-                    {asking.length > 0 && (
-                      <div className="rounded-xl bg-blue-50 border border-blue-200 p-3">
-                        <p className="text-xs font-bold uppercase tracking-wide text-blue-800">Asking now</p>
-                        <ul className="mt-2 space-y-1 text-sm text-blue-950">
-                          {asking.map((question) => (
-                            <li key={question.id}>{question.prompt}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                    {!webAsked && (
-                      <p className="text-sm text-amber-800">Pick one Web question. Everyone is asked one.</p>
-                    )}
-                    {groups.map((group) => {
-                      const pool = questions.filter((question) => question.committee_id === group.id);
-                      return (
-                        <div key={group.id}>
-                          <p className="text-sm font-semibold text-gray-800">{group.label}</p>
-                          {pool.length === 0 ? (
-                            <p className="text-xs text-gray-500 mt-1">No questions yet. Add them in the Questions tab.</p>
-                          ) : (
-                            <ul className="mt-2 space-y-2">
-                              {pool.map((question) => {
-                                const selected = asked.has(question.id);
-                                return (
-                                  <li key={question.id}>
-                                    <button
-                                      type="button"
-                                      onClick={() => toggleAsked(question.id)}
-                                      className={`w-full text-left rounded-xl border px-3 py-2 text-sm ${
-                                        selected ? 'border-blue-500 bg-blue-50 text-blue-950' : 'border-gray-200 text-gray-800'
-                                      }`}
-                                    >
-                                      <span className="block text-[11px] font-bold uppercase tracking-wide mb-1">
-                                        {selected ? 'Asking' : 'Ask this'}
-                                      </span>
-                                      {question.prompt}
-                                    </button>
-                                  </li>
-                                );
-                              })}
-                            </ul>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </>
-                );
-              })()}
-            </div>
-
             <div className="mt-6 space-y-3">
               <h3 className="font-semibold">Rubric · {rubricTotal(draft.rubric, rubric)}/{rubricMax(rubric)}</h3>
               {rubric.map((item) => (
@@ -1371,7 +1263,9 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
                     value={draft.rubric?.[item.key] ?? ''}
                     onChange={(event) => {
                       const value = event.target.value === '' ? 0 : Math.min(item.max, Math.max(0, Number(event.target.value)));
-                      setDraft({ ...draft, rubric: { ...(draft.rubric || {}), [item.key]: value } });
+                      const next = { ...draft, rubric: { ...(draft.rubric || {}), [item.key]: value } };
+                      setDraft(next);
+                      scheduleMarkSave(next);
                     }}
                   />
                 </label>
@@ -1404,7 +1298,9 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
                             Math.max(0, Math.round(Number(event.target.value) || 0)),
                           );
                         }
-                        setDraft({ ...draft, committee_scores: scores });
+                        const next = { ...draft, committee_scores: scores };
+                        setDraft(next);
+                        scheduleMarkSave(next);
                       }}
                     />
                   </label>
@@ -1416,7 +1312,11 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
               <textarea
                 className="mt-1 w-full border rounded-lg px-3 py-2 min-h-[100px]"
                 value={draft.interview_notes || ''}
-                onChange={(event) => setDraft({ ...draft, interview_notes: event.target.value })}
+                onChange={(event) => {
+                  const next = { ...draft, interview_notes: event.target.value };
+                  setDraft(next);
+                  scheduleMarkSave(next);
+                }}
               />
             </label>
 
