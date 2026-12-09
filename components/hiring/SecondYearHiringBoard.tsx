@@ -108,6 +108,8 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
   const [draft, setDraft] = useState<HiringApplicant | null>(null);
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
+  const [sendingAllotment, setSendingAllotment] = useState(false);
+  const [allotmentNotice, setAllotmentNotice] = useState('');
   const [message, setMessage] = useState('');
   const [callDate, setCallDate] = useState('');
   const [callTime, setCallTime] = useState('');
@@ -349,21 +351,37 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
       return;
     }
     setDraft({ ...draft, status: 'selected', selected_committee_id: committeeId });
+    setMessage(`Allotted to ${names[committeeId] || 'wing'}.`);
+    onSaved();
+  }
+
+  async function sendAllotmentMails() {
+    const count = applications.filter((app) => app.selected_committee_id).length;
+    if (count === 0) {
+      setAllotmentNotice('Nobody is allotted yet.');
+      return;
+    }
+    if (!window.confirm(`Send the congratulations mail to all ${count} allotted candidates?`)) return;
+    setSendingAllotment(true);
+    setAllotmentNotice('');
     const mail = await fetch('/api/hiring/allotment-mail', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        applicationId: draft.id,
-        email: isApplicationEmail(draft.email) ? draft.email.trim().toLowerCase() : '',
-      }),
+      body: JSON.stringify({ all: true }),
     });
     const mailBody = await mail.json().catch(() => ({}));
-    const wingName = names[committeeId] || 'wing';
-    if (mailBody?.sent) {
-      setMessage(`Allotted to ${wingName}. Congratulations mail sent with the wing document.`);
-    } else {
-      setMessage(`Allotted to ${wingName}. ${mailBody?.error || 'Congratulations mail was not sent.'}`);
+    setSendingAllotment(false);
+    if (!mail.ok) {
+      setAllotmentNotice(mailBody?.error || 'Could not send allotment mail');
+      return;
     }
+    const sent = Number(mailBody.sentCount || 0);
+    const missing = Array.isArray(mailBody.missing) ? mailBody.missing.length : 0;
+    const failed = Array.isArray(mailBody.failed) ? mailBody.failed.length : 0;
+    const parts = [`Sent congratulations mail to ${sent} allotted candidate${sent === 1 ? '' : 's'}.`];
+    if (missing) parts.push(`${missing} had no email.`);
+    if (failed) parts.push(`${failed} could not be sent.`);
+    setAllotmentNotice(parts.join(' '));
     onSaved();
   }
 
@@ -798,12 +816,23 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
             <h2 className="font-bold text-gray-900">
               Ranking {wingId ? `· ${wingNickname(names[wingId] || '')} · preference ${ranks.join(', ')}` : '· all applicants'}
             </h2>
-            {wingId && (
-              <button type="button" className="text-sm text-teal-700" onClick={() => setWingId(null)}>
-                Show everyone
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                disabled={sendingAllotment || applications.every((app) => !app.selected_committee_id)}
+                onClick={sendAllotmentMails}
+                className="px-3 py-2 rounded-xl bg-emerald-700 text-white text-sm font-semibold disabled:opacity-50"
+              >
+                {sendingAllotment ? 'Sending…' : 'Send mail to all allotted candidates'}
               </button>
-            )}
+              {wingId && (
+                <button type="button" className="text-sm text-teal-700" onClick={() => setWingId(null)}>
+                  Show everyone
+                </button>
+              )}
+            </div>
           </div>
+          {allotmentNotice && <p className="text-sm text-gray-700">{allotmentNotice}</p>}
         </div>
         <table className="w-full text-sm">
           <thead>
@@ -1246,6 +1275,9 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
               {draft.selected_committee_id && (
                 <p className="text-xs text-emerald-700 mt-2">Currently allotted to {names[draft.selected_committee_id]}.</p>
               )}
+              <p className="text-xs text-gray-500 mt-2">
+                Allotting does not send mail. Use Send mail to all allotted candidates when the list is ready.
+              </p>
             </div>
 
             {message && <p className="mt-4 text-sm text-gray-700">{message}</p>}
