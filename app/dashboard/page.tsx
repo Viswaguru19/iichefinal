@@ -21,11 +21,11 @@ const AnimatedEventProgress = nextDynamic(() => import('@/components/dashboard/A
   loading: () => <div className="h-24 animate-pulse rounded-xl bg-white/40" />,
 });
 
-const ChapterCalendar = nextDynamic(() => import('@/app/dashboard/calendar/page'), {
+const ChapterCalendar = nextDynamic(() => import('@/components/dashboard/ChapterCalendar'), {
   loading: () => <div className="h-64 animate-pulse rounded-2xl bg-white/40" />,
 });
 
-const NoticeBoard = nextDynamic(() => import('@/app/dashboard/notices/page'), {
+const NoticeBoard = nextDynamic(() => import('@/components/dashboard/NoticeBoard'), {
   loading: () => <div className="h-64 animate-pulse rounded-2xl bg-white/40" />,
 });
 
