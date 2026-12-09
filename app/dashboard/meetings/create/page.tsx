@@ -275,7 +275,7 @@ export default function CreateMeetingPage() {
               <label className={labelClass}>Invite</label>
               <select value={audienceType} onChange={e => setAudienceType(e.target.value as any)} className={inputClass}>
                 <option value="all_members">All Members</option>
-                <option value="executive_committee">Executive Committee</option>
+                <option value="executive_committee">Office bearers</option>
                 <option value="heads_only">Only Heads</option>
                 <option value="coheads_only">Only Co-Heads</option>
                 <option value="specific_committee">Specific Committee</option>

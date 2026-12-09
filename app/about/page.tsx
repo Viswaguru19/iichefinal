@@ -25,7 +25,7 @@ export default function AboutPage() {
           <h2 className="text-2xl font-bold text-gray-900 mb-4">Who We Are</h2>
           <p className="text-gray-600 mb-4">
             AIChE and IIChE AVVU SC at Amrita Vishwa Vidyapeetham, Coimbatore is a joint student chapter.
-            AIChE members are Executives. IIChE members are Associates.
+            Office bearers of AIChE and IIChE are the President, Vice President, Secretary, and Treasurer.
           </p>
           <p className="text-gray-600">
             The wings organize technical events, workshops, industry connects, and communications

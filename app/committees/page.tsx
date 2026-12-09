@@ -68,7 +68,7 @@ export default async function CommitteesPage() {
         <div className="text-center mb-12">
           <h1 className="text-4xl font-bold text-gradient mb-4">Our Wings</h1>
           <p className="text-xl text-gray-500">
-            AIChE members are Executives. IIChE members are Associates.
+            AIChE members are AIChE executives. IIChE members are IIChE associates. Next year an associate becomes an executive in the same wing. Office bearers are shared.
           </p>
         </div>
 
@@ -97,7 +97,7 @@ export default async function CommitteesPage() {
                 <div className="mt-auto space-y-3">
                   {heads.length > 0 && (
                     <div>
-                      <p className="text-xs font-semibold text-gray-500 mb-2">HEADS</p>
+                      <p className="text-xs font-semibold text-gray-500 mb-2">AICHE EXECUTIVES</p>
                       <div className="flex flex-wrap gap-2">
                         {heads.map((member: any) => (
                           <div key={member.profiles.id} className="flex items-center gap-2 bg-gray-50 rounded-full px-3 py-1">
@@ -118,7 +118,7 @@ export default async function CommitteesPage() {
 
                   {coHeads.length > 0 && (
                     <div>
-                      <p className="text-xs font-semibold text-gray-500 mb-2">CO-HEADS</p>
+                      <p className="text-xs font-semibold text-gray-500 mb-2">IICHE ASSOCIATES</p>
                       <div className="flex flex-wrap gap-2">
                         {coHeads.map((member: any) => (
                           <div key={member.profiles.id} className="flex items-center gap-2 bg-gray-50 rounded-full px-3 py-1">

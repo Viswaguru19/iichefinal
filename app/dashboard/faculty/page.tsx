@@ -15,6 +15,7 @@ import {
     AlertCircle,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { officePostLabel } from '@/lib/user-approval';
 import DashboardAtmosphere from '@/components/react-bits/DashboardAtmosphere';
 import GradientText from '@/components/react-bits/GradientText';
 import GsapText from '@/components/react-bits/GsapText';
@@ -383,9 +384,11 @@ export default function FacultyDashboard() {
                                                     <div key={idx} className="flex items-center gap-2 text-xs text-gray-600">
                                                         <CheckCircle className="w-3 h-3 text-green-600" />
                                                         <span className="font-medium">{approval.profiles?.name}</span>
-                                                        <span className="text-gray-400">
-                                                            ({approval.profiles?.executive_role?.replace(/_/g, ' ')})
-                                                        </span>
+                                                        {officePostLabel(approval.profiles?.executive_role) ? (
+                                                          <span className="text-gray-400">
+                                                            ({officePostLabel(approval.profiles?.executive_role)})
+                                                          </span>
+                                                        ) : null}
                                                         <span className="text-gray-400 ml-auto">
                                                             {formatPortalDate(approval.approved_at)}
                                                         </span>

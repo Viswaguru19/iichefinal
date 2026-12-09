@@ -204,7 +204,7 @@ export default function ElectionPage() {
       {state.results_visible ? <PartyPoppers durationMs={4000} /> : null}
     <div className="min-h-screen bg-mesh relative overflow-hidden">
       <DashboardAtmosphere />
-      <PageHeader title="Executive Committee Election" gradientTitle />
+      <PageHeader title="Office bearers election" gradientTitle />
 
       <div className="max-w-5xl mx-auto px-4 py-8 relative z-10 space-y-6">
         {state.can_manage && (

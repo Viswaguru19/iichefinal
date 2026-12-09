@@ -608,7 +608,7 @@ export default function TasksPage() {
                       </p>
                       {isSelectedAssigneeEcMember ? (
                         <p className="text-xs text-emerald-700 mt-1 font-medium">
-                          Badge: Executive Committee (EC)
+                          Badge: Office bearer
                         </p>
                       ) : null}
                       {selectedAssigneeCommitteeName ? (

@@ -140,10 +140,10 @@ function normalizeMeetingRoleLabel(raw: string | null | undefined): string | nul
     const s = String(raw).trim();
     const lower = s.toLowerCase().replace(/_/g, ' ');
     if (lower === 'guest') return 'Guest';
-    if (lower === 'executive' || lower.includes('executive')) return 'Executive';
+    if (lower === 'executive' || lower.includes('executive') || lower.includes('office bearer')) return 'Office bearer';
     if (lower === 'faculty' || lower.includes('faculty')) return 'Faculty';
-    if (lower === 'co head' || lower === 'cohead' || lower === 'co-head') return 'Co-Head';
-    if (lower === 'head') return 'Head';
+    if (lower === 'co head' || lower === 'cohead' || lower === 'co-head' || lower === 'iiche associate') return 'IIChE Associate';
+    if (lower === 'head' || lower === 'aiche executive') return 'AIChE Executive';
     if (lower.includes('admin') || lower === 'super admin') return 'Admin';
     return s;
 }
@@ -398,7 +398,7 @@ export default function MeetingRoomPage() {
                 .maybeSingle();
 
             // Priority matters: if user has multiple roles, show the strongest role.
-            if (p?.executive_role) return 'Executive';
+            if (p?.executive_role) return 'Office bearer';
             if (p?.is_faculty) return 'Faculty';
 
             const { data: memberships } = await supabase
@@ -406,8 +406,8 @@ export default function MeetingRoomPage() {
                 .select('position')
                 .eq('user_id', userId);
             const positions = (memberships || []).map((m: any) => String(m.position));
-            if (positions.includes('head')) return 'Head';
-            if (positions.includes('co_head')) return 'Co-Head';
+            if (positions.includes('head')) return 'AIChE Executive';
+            if (positions.includes('co_head')) return 'IIChE Associate';
 
             if (p?.is_admin || p?.role === 'super_admin' || p?.role === 'secretary') return 'Admin';
             return null;
@@ -2371,17 +2371,17 @@ function RemoteVideoRoleBadge({
     }
     if (!role) return null;
     const spanCls =
-        role === 'Executive' ? 'bg-yellow-500/30 text-yellow-300' :
+        role === 'Office bearer' ? 'bg-yellow-500/30 text-yellow-300' :
             role === 'Faculty' ? 'bg-amber-500/30 text-amber-300' :
-                role === 'Head' ? 'bg-blue-500/30 text-blue-200' :
-                    role === 'Co-Head' ? 'bg-cyan-500/30 text-cyan-200' :
+                role === 'AIChE Executive' ? 'bg-blue-500/30 text-blue-200' :
+                    role === 'IIChE Associate' ? 'bg-cyan-500/30 text-cyan-200' :
                         role === 'Admin' ? 'bg-red-500/30 text-red-300' :
                             'bg-amber-400/30 text-amber-200';
     const label =
-        role === 'Executive' ? '👑 Executive' :
+        role === 'Office bearer' ? '👑 Office bearer' :
             role === 'Faculty' ? '🎓 Faculty' :
-                role === 'Head' ? '🧭 Head' :
-                    role === 'Co-Head' ? '📍 Co-Head' :
+                role === 'AIChE Executive' ? '🧭 AIChE Executive' :
+                    role === 'IIChE Associate' ? '📍 IIChE Associate' :
                         role === 'Admin' ? '🛡️ Admin' :
                             `👑 ${role}`;
     const sizeCls = compact ? 'text-[8px] px-1 py-0.5' : 'text-[9px] px-1.5 py-0.5';
@@ -3226,10 +3226,10 @@ function ParticipantsPanel({
                             className="flex items-center gap-2 px-2 py-2 rounded-xl hover:bg-white/5 transition-colors"
                         >
                             <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${p.userRole === 'Guest' ? 'bg-gradient-to-br from-gray-500 to-gray-600' :
-                                p.userRole === 'Executive' ? 'bg-gradient-to-br from-yellow-400 to-amber-600' :
+                                p.userRole === 'Office bearer' ? 'bg-gradient-to-br from-yellow-400 to-amber-600' :
                                     p.userRole === 'Faculty' ? 'bg-gradient-to-br from-amber-500 to-orange-600' :
-                                        p.userRole === 'Head' ? 'bg-gradient-to-br from-blue-500 to-indigo-600' :
-                                            p.userRole === 'Co-Head' ? 'bg-gradient-to-br from-cyan-500 to-sky-600' :
+                                        p.userRole === 'AIChE Executive' ? 'bg-gradient-to-br from-blue-500 to-indigo-600' :
+                                            p.userRole === 'IIChE Associate' ? 'bg-gradient-to-br from-cyan-500 to-sky-600' :
                                                 p.userRole === 'Admin' ? 'bg-gradient-to-br from-red-500 to-rose-600' :
                                                     p.userRole ? 'bg-gradient-to-br from-amber-400 to-yellow-500' :
                                                         'bg-gradient-to-br from-indigo-500 to-purple-600'
@@ -3244,18 +3244,18 @@ function ParticipantsPanel({
                                     </p>
                                     {p.userRole && (
                                         <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-semibold ${p.userRole === 'Guest' ? 'bg-gray-500/30 text-gray-300' :
-                                            p.userRole === 'Executive' ? 'bg-yellow-500/30 text-yellow-300' :
+                                            p.userRole === 'Office bearer' ? 'bg-yellow-500/30 text-yellow-300' :
                                                 p.userRole === 'Faculty' ? 'bg-amber-500/30 text-amber-300' :
-                                                    p.userRole === 'Head' ? 'bg-blue-500/30 text-blue-200' :
-                                                        p.userRole === 'Co-Head' ? 'bg-cyan-500/30 text-cyan-200' :
+                                                    p.userRole === 'AIChE Executive' ? 'bg-blue-500/30 text-blue-200' :
+                                                        p.userRole === 'IIChE Associate' ? 'bg-cyan-500/30 text-cyan-200' :
                                                             p.userRole === 'Admin' ? 'bg-red-500/30 text-red-300' :
                                                                 'bg-yellow-500/30 text-yellow-300'
                                             }`}>
                                             {p.userRole === 'Guest' ? '👤 Guest' :
-                                                p.userRole === 'Executive' ? '👑 Executive' :
+                                                p.userRole === 'Office bearer' ? '👑 Office bearer' :
                                                     p.userRole === 'Faculty' ? '🎓 Faculty' :
-                                                        p.userRole === 'Head' ? '🧭 Head' :
-                                                            p.userRole === 'Co-Head' ? '📍 Co-Head' :
+                                                        p.userRole === 'AIChE Executive' ? '🧭 AIChE Executive' :
+                                                            p.userRole === 'IIChE Associate' ? '📍 IIChE Associate' :
                                                                 p.userRole === 'Admin' ? '🛡️ Admin' :
                                                                     `👑 ${p.userRole}`}
                                         </span>

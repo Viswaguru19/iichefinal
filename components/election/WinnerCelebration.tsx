@@ -54,7 +54,7 @@ export default function WinnerCelebration() {
       <div className="relative z-[86] max-w-md rounded-3xl bg-white px-8 py-8 text-center shadow-2xl">
         <p className="text-sm font-semibold uppercase tracking-wide text-amber-600">Congratulations</p>
         <h2 className="mt-2 text-2xl font-bold text-gray-900">You take charge as {roleLabel}</h2>
-        <p className="mt-2 text-sm text-gray-500">Welcome to the new Executive Committee</p>
+        <p className="mt-2 text-sm text-gray-500">Welcome to the new office bearers</p>
       </div>
     </div>
   );

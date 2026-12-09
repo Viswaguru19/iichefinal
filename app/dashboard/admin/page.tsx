@@ -26,7 +26,12 @@ export default async function AdminDashboard() {
     redirect('/dashboard');
   }
 
-  const { data: committees } = await supabase.from('committees').select('*').order('name');
+  const { data: committees } = await supabase
+    .from('committees')
+    .select('*')
+    .eq('type', 'regular')
+    .eq('active', true)
+    .order('name');
   const { data: events } = await supabase.from('events').select('*, committee:committees(name)').order('created_at', { ascending: false });
   const { data: users } = await supabase.from('profiles').select('*').order('created_at', { ascending: false });
   const { data: pendingUsers } = await supabase.from('profiles').select('*').eq('approved', false);
@@ -70,7 +75,7 @@ export default async function AdminDashboard() {
           <AdminCard href="/dashboard/admin/committees" icon={<Users />} title="Edit Committees" desc="Edit committee details" color="purple" />
           <AdminCard href="/dashboard/admin/bulk-import" icon={<Users />} title="Bulk Import" desc="Import multiple users" color="indigo" />
           <AdminCard href="/dashboard/hiring" icon={<Users />} title="Hiring Management" desc="2nd years join as IIChE Associates" color="yellow" />
-          <AdminCard href="/dashboard/admin/cohead-year-transition" icon={<ArrowUpCircle />} title="Co-head → Head (yearly)" desc="Promote co-heads; reverse for tests" color="emerald" />
+          <AdminCard href="/dashboard/admin/cohead-year-transition" icon={<ArrowUpCircle />} title="Associate → Executive" desc="Same wing, next year" color="emerald" />
           <AdminCard href="/dashboard/admin/logo" icon={<ImageIcon />} title="Logo Management" desc="Upload and manage portal logo" color="pink" />
           <AdminCard href="/dashboard/admin/slideshow" icon={<ImageIcon />} title="Slideshow" desc="Manage homepage slideshow" color="teal" />
           <AdminCard href="/dashboard/admin/events" icon={<Calendar />} title="All Events" desc="View, edit, and delete all events" color="orange" />

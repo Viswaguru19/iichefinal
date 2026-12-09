@@ -181,7 +181,7 @@ export default function MeetingsPage() {
     }
     switch (meeting.audience_type) {
       case 'executive_committee':
-        return { label: 'Executive Committee', className: 'bg-amber-50 text-amber-700 border border-amber-200' };
+        return { label: 'Office bearers', className: 'bg-amber-50 text-amber-700 border border-amber-200' };
       case 'heads_only':
         return { label: 'Heads', className: 'bg-sky-50 text-sky-700 border border-sky-200' };
       case 'coheads_only':

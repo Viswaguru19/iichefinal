@@ -165,37 +165,37 @@ export default function ChapterCalendarPage({ embedded = false }: { embedded?: b
   const selectedItems = byDay.get(selected) || [];
 
   const board = (
-    <div className="space-y-4">
+    <div className={embedded ? 'contents' : 'space-y-4'}>
       {loading ? (
-        <div className="premium-panel rounded-2xl p-6 text-sm text-gray-500">Loading the calendar…</div>
+        <div className="premium-panel rounded-2xl p-4 text-sm text-gray-500 md:[grid-area:cal-month]">Loading the calendar…</div>
       ) : (
         <>
-        <div className="premium-panel rounded-2xl p-4 sm:p-5">
-          <div className="flex items-center justify-between gap-3 mb-4">
+        <div className={`premium-panel rounded-2xl h-full ${embedded ? 'p-3 md:[grid-area:cal-month]' : 'p-4 sm:p-5'}`}>
+          <div className={`flex items-center justify-between ${embedded ? 'gap-2 mb-2' : 'gap-3 mb-4'}`}>
             <button
               type="button"
-              className="px-3 py-1.5 rounded-lg bg-white border text-sm font-semibold text-gray-800"
+              className={`rounded-lg bg-white border font-semibold text-gray-800 ${embedded ? 'px-2 py-1 text-xs' : 'px-3 py-1.5 text-sm'}`}
               onClick={() => setCursor((current) => shiftMonth(current.year, current.month, -1))}
             >
               Previous
             </button>
-            <h2 className="font-bold text-gray-900">{monthLabel(cursor.year, cursor.month)}</h2>
+            <h2 className={`font-bold text-gray-900 ${embedded ? 'text-sm' : ''}`}>{monthLabel(cursor.year, cursor.month)}</h2>
             <button
               type="button"
-              className="px-3 py-1.5 rounded-lg bg-white border text-sm font-semibold text-gray-800"
+              className={`rounded-lg bg-white border font-semibold text-gray-800 ${embedded ? 'px-2 py-1 text-xs' : 'px-3 py-1.5 text-sm'}`}
               onClick={() => setCursor((current) => shiftMonth(current.year, current.month, 1))}
             >
               Next
             </button>
           </div>
-          <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-1">
+          <div className={`grid grid-cols-7 text-center font-bold uppercase tracking-wide text-gray-500 ${embedded ? 'gap-0.5 text-[10px] mb-0.5' : 'gap-1 text-[11px] mb-1'}`}>
             {WEEKDAYS.map((day) => (
-              <div key={day} className="py-1">{day}</div>
+              <div key={day} className={embedded ? 'py-0.5' : 'py-1'}>{day}</div>
             ))}
           </div>
-          <div className="grid grid-cols-7 gap-1">
+          <div className={`grid grid-cols-7 ${embedded ? 'gap-0.5' : 'gap-1'}`}>
             {cells.map((cell, index) => {
-              if (!cell.day) return <div key={`empty-${index}`} className="min-h-16" />;
+              if (!cell.day) return <div key={`empty-${index}`} className={embedded ? 'min-h-8' : 'min-h-16'} />;
               const count = byDay.get(cell.day)?.length || 0;
               const active = cell.day === selected;
               const isToday = cell.day === today;
@@ -204,14 +204,14 @@ export default function ChapterCalendarPage({ embedded = false }: { embedded?: b
                   key={cell.day}
                   type="button"
                   onClick={() => setSelected(cell.day)}
-                  className={`min-h-16 rounded-xl border px-1 py-1 text-left ${
+                  className={`border text-left ${embedded ? 'min-h-8 rounded-lg px-1 py-0.5' : 'min-h-16 rounded-xl px-1 py-1'} ${
                     active ? 'border-teal-600 bg-teal-50' : 'border-white/80 bg-white/80'
                   }`}
                 >
-                  <span className={`text-sm font-semibold ${isToday ? 'text-teal-700' : 'text-gray-900'}`}>{cell.date}</span>
+                  <span className={`font-semibold ${embedded ? 'text-xs leading-none' : 'text-sm'} ${isToday ? 'text-teal-700' : 'text-gray-900'}`}>{cell.date}</span>
                   {count > 0 && (
-                    <span className="mt-1 block text-[10px] font-bold text-indigo-700">
-                      {count} planned
+                    <span className={`block font-bold text-indigo-700 ${embedded ? 'mt-0.5 text-[9px] leading-none' : 'mt-1 text-[10px]'}`}>
+                      {embedded ? count : `${count} planned`}
                     </span>
                   )}
                 </button>
@@ -220,7 +220,7 @@ export default function ChapterCalendarPage({ embedded = false }: { embedded?: b
           </div>
         </div>
 
-        <div className="premium-panel rounded-2xl p-4 sm:p-5">
+        <div className={`premium-panel rounded-2xl p-4 sm:p-5 h-full ${embedded ? 'md:[grid-area:cal-day]' : ''}`}>
           <h2 className="font-bold text-gray-900 mb-3">
             {formatPortalDate(selected)} · {selectedItems.length} planned
           </h2>

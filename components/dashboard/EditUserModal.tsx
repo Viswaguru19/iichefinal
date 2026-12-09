@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import toast from 'react-hot-toast';
 import { X } from 'lucide-react';
+import { officeBearerChoices } from '@/lib/user-approval';
 
 interface EditUserModalProps {
   user: any;
@@ -52,7 +53,6 @@ export default function EditUserModal({ user, committees, onClose, onSuccess }: 
         username: formData.get('username'),
         executive_role: executiveRole || null,
         society: formData.get('society') === 'aiche' ? 'aiche' : 'iiche',
-        role: executiveRole ? 'committee_member' : (isFaculty ? 'faculty_advisor' : 'student'),
         is_faculty: isFaculty,
       })
       .eq('id', user.id);
@@ -151,19 +151,16 @@ export default function EditUserModal({ user, committees, onClose, onSuccess }: 
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Executive Role</label>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Office bearer post</label>
             <select
               name="executive_role"
               defaultValue={user.executive_role || ''}
               className="w-full border border-gray-300 dark:border-gray-600 rounded px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
             >
               <option value="">None</option>
-              <option value="secretary">Secretary</option>
-              <option value="joint_secretary">Joint Secretary</option>
-              <option value="associate_secretary">Associate Secretary</option>
-              <option value="associate_joint_secretary">Associate Joint Secretary</option>
-              <option value="treasurer">Treasurer</option>
-              <option value="associate_treasurer">Associate Treasurer</option>
+              {officeBearerChoices(user.executive_role).map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
             </select>
           </div>
 
@@ -174,8 +171,8 @@ export default function EditUserModal({ user, committees, onClose, onSuccess }: 
               defaultValue={user.society === 'aiche' ? 'aiche' : 'iiche'}
               className="w-full border border-gray-300 dark:border-gray-600 rounded px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
             >
-              <option value="aiche">AIChE — Executive</option>
-              <option value="iiche">IIChE — Associate</option>
+              <option value="aiche">AIChE</option>
+              <option value="iiche">IIChE</option>
             </select>
           </div>
 
@@ -226,8 +223,8 @@ export default function EditUserModal({ user, committees, onClose, onSuccess }: 
                   className="w-40 border border-gray-300 dark:border-gray-600 rounded px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
                 >
                   <option value="member">Member</option>
-                  <option value="head">Head</option>
-                  <option value="co_head">Co-Head</option>
+                  <option value="head">AIChE Executive</option>
+                  <option value="co_head">IIChE Associate</option>
                 </select>
 
                 <button

@@ -7,6 +7,7 @@ import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 import { insertPortalNotifications } from '@/lib/portal-notifications-client';
 import { formatPortalDate } from '@/lib/portal-date';
+import { officePostLabel } from '@/lib/user-approval';
 
 export default function FacultyApprovals() {
     const [pendingApprovals, setPendingApprovals] = useState<any[]>([]);
@@ -243,7 +244,9 @@ export default function FacultyApprovals() {
                                             <div key={i} className="flex items-center gap-2 text-xs text-gray-500">
                                                 <CheckCircle className="w-3 h-3 text-green-500" />
                                                 <span className="font-medium">{a.profiles?.name}</span>
-                                                <span className="text-gray-400">({a.profiles?.executive_role?.replace(/_/g, ' ')})</span>
+                                                {officePostLabel(a.profiles?.executive_role) ? (
+                                                  <span className="text-gray-400">({officePostLabel(a.profiles?.executive_role)})</span>
+                                                ) : null}
                                             </div>
                                         ))}
                                     </div>

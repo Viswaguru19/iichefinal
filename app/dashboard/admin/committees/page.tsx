@@ -22,6 +22,8 @@ export default async function CommitteesManagementPage() {
   const { data: committees } = await supabase
     .from('committees')
     .select('*')
+    .eq('type', 'regular')
+    .eq('active', true)
     .order('name');
 
   return (

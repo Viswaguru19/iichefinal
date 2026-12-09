@@ -48,13 +48,13 @@ describe('ec-election access', () => {
     expect(canSeeEcContestSlate({ profile: { role: 'student' }, contestantsFinalized: true })).toBe(true);
   });
 
-  it('lets heads contest Secretary and co-heads contest Joint Secretary and Treasurer', () => {
+  it('lets AIChE executives contest every office bearer post', () => {
     expect(canContestEcElection([{ position: 'head' }], 'secretary')).toBe(true);
+    expect(canContestEcElection([{ position: 'head' }], 'joint_secretary')).toBe(true);
+    expect(canContestEcElection([{ position: 'head' }], 'treasurer')).toBe(true);
     expect(canContestEcElection([{ position: 'co_head' }], 'secretary')).toBe(false);
-    expect(canContestEcElection([{ position: 'co_head' }], 'joint_secretary')).toBe(true);
-    expect(canContestEcElection([{ position: 'head' }], 'joint_secretary')).toBe(false);
-    expect(canContestEcElection([{ position: 'co_head' }], 'treasurer')).toBe(true);
-    expect(canContestEcElection([{ position: 'head' }], 'treasurer')).toBe(false);
+    expect(canContestEcElection([{ position: 'co_head' }], 'joint_secretary')).toBe(false);
+    expect(canContestEcElection([{ position: 'co_head' }], 'treasurer')).toBe(false);
     expect(canVoteEcElection([{ position: 'co_head' }])).toBe(true);
     expect(canVoteEcElection([{ position: 'member' }])).toBe(false);
   });

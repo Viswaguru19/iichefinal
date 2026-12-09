@@ -196,14 +196,14 @@ function ApproveUserContent() {
                     className="w-full border border-gray-300 rounded px-3 py-2"
                   >
                     <option value="member">Member</option>
-                    <option value="co_head">Co-head</option>
-                    <option value="head">Head</option>
+                    <option value="co_head">IIChE Associate</option>
+                    <option value="head">AIChE Executive</option>
                   </select>
                 </div>
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Executive office (optional)
+                    Office bearer post (optional)
                   </label>
                   <select
                     value={executiveOffice}

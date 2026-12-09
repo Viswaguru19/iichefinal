@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { CHAPTER_NAME } from '@/lib/chapter';
+import { isCurrentOfficePost, officePostLabel } from '@/lib/user-approval';
 import { isApplicationEmail } from '@/lib/hiring-application-email';
 import { emailFromApplicationFile } from '@/lib/hiring-application-file';
 import { wingRosterPdf, type RosterBearer, type RosterWing } from '@/lib/hiring-wing-roster-pdf';
@@ -8,10 +9,6 @@ import { sendEmail } from '@/lib/notifications';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
-
-function roleLabel(role: string): string {
-  return role.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -82,8 +79,8 @@ export async function POST(request: Request) {
   }
 
   const officeBearers: RosterBearer[] = ((bearers || []) as { name?: string | null; executive_role?: string | null }[])
-    .filter((person) => person.executive_role)
-    .map((person) => ({ name: person.name || 'Office bearer', role: roleLabel(String(person.executive_role)) }));
+    .filter((person) => isCurrentOfficePost(person.executive_role))
+    .map((person) => ({ name: person.name || 'Office bearer', role: officePostLabel(person.executive_role) }));
 
   const pdf = await wingRosterPdf({ bearers: officeBearers, wings: [...byWing.values()] });
   const typed = String(body?.email || '').trim().toLowerCase();

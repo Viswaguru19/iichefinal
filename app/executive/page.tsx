@@ -1,4 +1,5 @@
 import PortalName from '@/components/PortalName';
+import { isCurrentOfficePost } from '@/lib/user-approval';
 import { createClient } from '@/lib/supabase/server';
 import Link from 'next/link';
 import { MessageSquare, Crown, Star } from 'lucide-react';
@@ -13,7 +14,7 @@ export default async function ExecutiveCommitteePage() {
 
   const { data: executiveMembers } = await supabase
     .from('profiles')
-    .select('id, name, email, avatar_url, executive_role')
+    .select('id, name, email, avatar_url, executive_role, society')
     .not('executive_role', 'is', null)
     .order('executive_role');
 
@@ -34,19 +35,16 @@ export default async function ExecutiveCommitteePage() {
   console.log('Committee heads count:', committeeHeads?.length);
   console.log('First member:', committeeHeads?.[0]);
 
-  const roleOrder: any = {
-    'secretary': 1,
-    'associate_secretary': 2,
-    'joint_secretary': 3,
-    'joint_secretary_associate': 4,
-    'treasurer': 5,
-    'treasurer_associate': 6,
-    'secretary_associate': 7,
+  const roleOrder: Record<string, number> = {
+    president: 1,
+    vice_president: 2,
+    secretary: 3,
+    treasurer: 4,
   };
 
-  const sortedMembers = (executiveMembers as any)?.sort((a: any, b: any) =>
-    (roleOrder[a.executive_role] || 99) - (roleOrder[b.executive_role] || 99)
-  );
+  const sortedMembers = ((executiveMembers as any[]) || [])
+    .filter((member) => isCurrentOfficePost(member.executive_role))
+    .sort((a, b) => (roleOrder[a.executive_role] || 99) - (roleOrder[b.executive_role] || 99));
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -57,7 +55,7 @@ export default async function ExecutiveCommitteePage() {
             <div className="flex gap-4">
               <Link href="/committees" className="text-gray-700 hover:text-blue-600">Wings</Link>
               <Link href="/events" className="text-gray-700 hover:text-blue-600">Events</Link>
-              <Link href="/executive" className="text-blue-600 font-medium">Executive</Link>
+              <Link href="/executive" className="text-blue-600 font-medium">Office bearers</Link>
               {isLoggedIn ? (
                 <Link href="/dashboard" className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700">Dashboard</Link>
               ) : (
@@ -71,18 +69,19 @@ export default async function ExecutiveCommitteePage() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <div className="text-center mb-12">
           <Crown className="w-16 h-16 text-yellow-500 mx-auto mb-4" />
-          <h1 className="text-4xl font-bold text-gray-900 mb-4">Executive Committee</h1>
-          <p className="text-xl text-gray-600">The governing body of <PortalName /></p>
+          <h1 className="text-4xl font-bold text-gray-900 mb-4">Office bearers</h1>
+          <p className="text-xl text-gray-600">
+            President, Vice President, Secretary, and Treasurer serve both AIChE and IIChE. AIChE executives are eligible.
+          </p>
         </div>
 
-        {sortedMembers && sortedMembers.length > 0 && (
-          <div className="mb-12">
-            <h2 className="text-2xl font-bold text-gray-900 mb-6">Executive Roles</h2>
-            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {sortedMembers.map((member: any) => (
-                <ExecutiveMemberCard key={member.id} member={member} showChat={!!user} />
-              ))}
-            </div>
+        {sortedMembers.length === 0 ? (
+          <p className="text-center text-gray-500">No office bearers assigned yet.</p>
+        ) : (
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {sortedMembers.map((member) => (
+              <ExecutiveMemberCard key={member.id} member={member} showChat={!!user} />
+            ))}
           </div>
         )}
       </main>

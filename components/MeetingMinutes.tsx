@@ -161,7 +161,7 @@ ${minutes?.content || ''}
 
 ${'═'.repeat(60)}
 Prepared via ${portalName} portal.
-Confidential — for internal chapter use unless released by the Executive Committee.`;
+Confidential — for internal chapter use unless released by the office bearers.`;
 
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([body], { type: 'text/plain;charset=utf-8' }));
@@ -184,7 +184,7 @@ Confidential — for internal chapter use unless released by the Executive Commi
 <div class="body-text">${escapeHtml(minutes?.content || '').replace(/\n/g, '<br/>')}</div>
 <div class="footer">
 <p>Document generated ${escapeHtml(formatPortalDate(new Date()))}.</p>
-<p>Confidential — for internal chapter use unless released by the Executive Committee.</p>
+<p>Confidential — for internal chapter use unless released by the office bearers.</p>
 </div>`;
   }
 
@@ -306,7 +306,7 @@ Confidential — for internal chapter use unless released by the Executive Commi
       y += 6;
       doc.setFontSize(8);
       doc.setTextColor(148, 163, 184);
-      const foot = `Generated ${formatPortalDate(new Date())} · Confidential — internal use unless released by the Executive Committee.`;
+      const foot = `Generated ${formatPortalDate(new Date())} · Confidential — internal use unless released by the office bearers.`;
       for (const fl of doc.splitTextToSize(foot, maxW)) {
         need(12);
         doc.text(fl, margin, y);

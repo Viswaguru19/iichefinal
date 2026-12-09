@@ -328,7 +328,7 @@ async function sendEventApprovalNotification(
         user_id: proposedBy,
         type: 'event_approved',
         title: 'Event Approved! 🎉',
-        message: `Your event "${event.title}" has been approved by the Executive Committee and is now active. You can start assigning tasks in Event Progress.`,
+        message: `Your event "${event.title}" has been approved by the office bearers and is now active. You can start assigning tasks in Event Progress.`,
         link: `/dashboard/events/progress`,
     };
 

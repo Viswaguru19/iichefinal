@@ -51,7 +51,7 @@ function dedupeChats(chats: ChatItem[]) {
 function displayGroupName(g: { name?: string | null; chat_type: string | null }) {
   if (g.chat_type === 'organization') return 'Official';
   if (g.chat_type === 'unofficial') return 'Unofficial';
-  if (g.chat_type === 'executive') return 'Office bearers (EC)';
+  if (g.chat_type === 'executive') return 'Office bearers';
   if (g.chat_type === 'heads') return 'Heads';
   if (g.chat_type === 'coheads') return 'Co-heads';
   const n = g.name?.trim();

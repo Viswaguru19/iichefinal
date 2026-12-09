@@ -10,10 +10,9 @@ export default function AddUserPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
-  const [role, setRole] = useState('student');
+  const [society, setSociety] = useState<'aiche' | 'iiche'>('iiche');
   const [committees, setCommittees] = useState<any[]>([]);
   const [selectedCommittee, setSelectedCommittee] = useState('');
-  const [position, setPosition] = useState('member');
   const [loading, setLoading] = useState(false);
   const supabase = createClient();
   const router = useRouter();
@@ -39,9 +38,10 @@ export default function AddUserPage() {
           name,
           email,
           username,
-          role,
+          role: society === 'aiche' ? 'committee_head' : 'committee_cohead',
+          society,
           committee_id: selectedCommittee || null,
-          position,
+          position: selectedCommittee ? (society === 'aiche' ? 'head' : 'co_head') : null,
         }),
       });
 
@@ -105,16 +105,14 @@ export default function AddUserPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Role *</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1">AIChE or IIChE *</label>
               <select
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
+                value={society}
+                onChange={(e) => setSociety(e.target.value === 'aiche' ? 'aiche' : 'iiche')}
                 className="w-full border border-gray-300 rounded px-3 py-2"
               >
-                <option value="student">Student</option>
-                <option value="committee_member">Committee Member</option>
-                <option value="committee_cohead">Committee Co-Head</option>
-                <option value="committee_head">Committee Head</option>
+                <option value="aiche">AIChE executive</option>
+                <option value="iiche">IIChE associate</option>
               </select>
             </div>
 
@@ -133,18 +131,9 @@ export default function AddUserPage() {
             </div>
 
             {selectedCommittee && (
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Position</label>
-                <select
-                  value={position}
-                  onChange={(e) => setPosition(e.target.value)}
-                  className="w-full border border-gray-300 rounded px-3 py-2"
-                >
-                  <option value="member">Member</option>
-                  <option value="co_head">Co-Head</option>
-                  <option value="head">Head</option>
-                </select>
-              </div>
+              <p className="text-sm text-gray-600">
+                They join this wing as {society === 'aiche' ? 'an AIChE executive' : 'an IIChE associate'}.
+              </p>
             )}
 
             <button

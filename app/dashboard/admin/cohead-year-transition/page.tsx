@@ -50,7 +50,7 @@ export default function CoheadYearTransitionPage() {
   const promote = async () => {
     if (
       !confirm(
-        'Promote every co-head on regular committees to head? This is meant for the yearly handover. Old heads are not changed automatically.',
+        'Move every IIChE associate up to AIChE executive in the same wing? This is the yearly handover. Current AIChE executives are not removed.',
       )
     ) {
       return;
@@ -65,7 +65,7 @@ export default function CoheadYearTransitionPage() {
         return;
       }
       toast.success(
-        r.promoted === 0 ? (r.message || 'No co-heads to promote') : `Promoted ${r.promoted} co-head(s) to head.`,
+        r.promoted === 0 ? (r.message || 'No IIChE associates to move up') : `Moved ${r.promoted} IIChE associate(s) to AIChE executive in the same wing.`,
       );
     } catch (e: unknown) {
       toast.error(e instanceof Error ? e.message : 'Request failed');
@@ -77,7 +77,7 @@ export default function CoheadYearTransitionPage() {
   const reverse = async () => {
     if (
       !confirm(
-        'Reverse the last promotion run? Co-heads who were promoted in that batch will become co-head again. Use for testing or undo.',
+        'Reverse the last handover? People moved up in that batch become IIChE associates again in the same wing.',
       )
     ) {
       return;
@@ -91,7 +91,7 @@ export default function CoheadYearTransitionPage() {
         toast.error(r?.message || r?.error || 'Nothing to reverse');
         return;
       }
-      toast.success(`Reverted ${r.reverted ?? 0} member row(s) to co-head.`);
+      toast.success(`Reverted ${r.reverted ?? 0} member row(s) to IIChE associate.`);
     } catch (e: unknown) {
       toast.error(e instanceof Error ? e.message : 'Request failed');
     } finally {
@@ -111,7 +111,7 @@ export default function CoheadYearTransitionPage() {
     <div className="min-h-screen bg-mesh">
       <nav className="premium-panel shadow-sm">
         <div className="max-w-3xl mx-auto px-4 h-16 flex items-center justify-between">
-          <h1 className="text-xl font-bold text-gradient">Annual co-head → head</h1>
+          <h1 className="text-xl font-bold text-gradient">IIChE associate → AIChE executive</h1>
           <Link href="/dashboard/admin" className="text-sm text-indigo-600 hover:underline">
             ← Admin
           </Link>
@@ -121,13 +121,11 @@ export default function CoheadYearTransitionPage() {
       <div className="max-w-3xl mx-auto px-4 py-10 space-y-8">
         <div className="premium-panel rounded-2xl p-8 space-y-4">
           <p className="text-gray-700">
-            After each academic year, run <strong>Promote co-heads to heads</strong> so every <strong>co-head</strong> on{' '}
-            <strong>regular committees</strong> becomes a <strong>head</strong>. Executive Committee memberships are
-            not changed.
+            After each academic year, move every <strong>IIChE associate</strong> up to <strong>AIChE executive</strong> in the{' '}
+            <strong>same wing</strong>. Office bearer posts are not changed.
           </p>
           <p className="text-sm text-gray-500">
-            Retiring heads are not removed automatically—handle membership cleanup separately if needed. New co-heads
-            are onboarded through hiring.
+            Current AIChE executives stay until you remove them. New members join as IIChE associates through hiring.
           </p>
           <button
             type="button"
@@ -136,15 +134,15 @@ export default function CoheadYearTransitionPage() {
             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-emerald-600 text-white font-semibold hover:bg-emerald-700 disabled:opacity-50"
           >
             <ArrowUpCircle className="w-5 h-5" />
-            {busy === 'promote' ? 'Working…' : 'Promote all co-heads to heads'}
+            {busy === 'promote' ? 'Working…' : 'Move IIChE associates to AIChE executive'}
           </button>
         </div>
 
         <div className="premium-panel rounded-2xl p-8 space-y-4 border border-amber-100 bg-amber-50/30">
           <h2 className="font-bold text-gray-900">Test / undo</h2>
           <p className="text-sm text-gray-600">
-            <strong>Reverse last promotion</strong> restores the most recent batch only: those members go back to{' '}
-            <strong>co-head</strong>. Run promote first; then you can reverse to test.
+            <strong>Reverse last handover</strong> restores the most recent batch only: those members go back to{' '}
+            <strong>IIChE associate</strong> in the same wing.
           </p>
           <button
             type="button"

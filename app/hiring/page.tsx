@@ -66,8 +66,8 @@ export default async function HiringPage() {
           <Briefcase className="w-14 h-14 text-indigo-600 mx-auto mb-4" />
           <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-3">2nd year wing recruitment</h1>
           <p className="text-lg text-gray-600">
-            Second years choose three wings in order of preference. A selected member joins as an IIChE Associate.
-            The next year they become an AIChE Executive.
+            Second years choose three wings in order of preference. A selected member joins as an IIChE associate.
+            Next year they become an AIChE executive in the same wing.
           </p>
         </div>
 
@@ -107,8 +107,8 @@ export default async function HiringPage() {
         )}
 
         <p className="text-xs text-gray-500 text-center">
-          Hiring accounts only see your application until a wing selects you. You then join the portal as an IIChE Associate.
-          The following year you become an AIChE Executive.
+          Hiring accounts only see your application until a wing selects you. You then join that wing as an IIChE associate.
+          The following year you become an AIChE executive in the same wing.
         </p>
       </main>
     </div>

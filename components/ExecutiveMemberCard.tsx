@@ -3,6 +3,7 @@
 import { createClient } from '@/lib/supabase/client';
 import { Crown, Star } from 'lucide-react';
 import ChatButton from '@/components/ChatButton';
+import { formatExecutiveRole } from '@/lib/ec-election';
 
 export default function ExecutiveMemberCard({ member, showChat, icon }: { 
   member: any; 
@@ -27,7 +28,7 @@ export default function ExecutiveMemberCard({ member, showChat, icon }: {
         <div className="flex-1">
           <h3 className="text-xl font-bold text-gray-900">{member.name}</h3>
           <p className="text-sm text-blue-600 font-semibold mt-1">
-            {member.executive_role?.replace(/_/g, ' ').toUpperCase()}
+            AIChE and IIChE · {formatExecutiveRole(member.executive_role)}
           </p>
           <p className="text-sm text-gray-500 mt-1">{member.email}</p>
         </div>

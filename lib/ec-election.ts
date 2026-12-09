@@ -117,10 +117,9 @@ export function minutesToDurationParts(minutes: number | null | undefined): { ho
 
 export function canContestEcElection(
   committees: ElectionCommitteeRow[],
-  category: ElectionCategoryId,
+  _category: ElectionCategoryId,
 ): boolean {
-  if (category === 'secretary') return committees.some((c) => isHeadPosition(c.position));
-  return committees.some((c) => isCoHeadPosition(c.position));
+  return committees.some((c) => isHeadPosition(c.position));
 }
 
 export function canVoteEcElection(committees: ElectionCommitteeRow[]): boolean {
@@ -166,10 +165,10 @@ export function electionCardCopy(
   title: string;
   description: string;
 } {
-  if (resultsVisible) return { title: 'EC Election', description: 'Results' };
-  if (status === 'voting') return { title: 'EC Election', description: 'Vote' };
-  if (status === 'closed') return { title: 'EC Election', description: 'Ended' };
-  if (status === 'nominations' && contestantsFinalized) return { title: 'EC Election', description: 'Ballot' };
-  if (status === 'nominations') return { title: 'EC Election', description: 'Contest' };
-  return { title: 'EC Election', description: 'Open' };
+  if (resultsVisible) return { title: 'Office bearers', description: 'Results' };
+  if (status === 'voting') return { title: 'Office bearers', description: 'Vote' };
+  if (status === 'closed') return { title: 'Office bearers', description: 'Ended' };
+  if (status === 'nominations' && contestantsFinalized) return { title: 'Office bearers', description: 'Ballot' };
+  if (status === 'nominations') return { title: 'Office bearers', description: 'Contest' };
+  return { title: 'Office bearers', description: 'Election' };
 }

@@ -2,12 +2,21 @@ export const CHAPTER_NAME = 'AIChE and IIChE AVVU SC';
 
 export type Society = 'aiche' | 'iiche';
 
-/** AIChE members are Executives. IIChE members are Associates. Admins and faculty keep their own roles. */
-export function societyLabel(society?: string | null): 'Executive' | 'Associate' {
-  return String(society || '').toLowerCase() === 'aiche' ? 'Executive' : 'Associate';
+/** AIChE members are AIChE executives. IIChE members are IIChE associates. */
+export function societyLabel(society?: string | null): 'AIChE Executive' | 'IIChE Associate' {
+  return String(society || '').toLowerCase() === 'aiche' ? 'AIChE Executive' : 'IIChE Associate';
 }
 
-/** Header title for the signed-in member. Executives see AIChE; Associates see IIChE. */
+/** Wing role. Stored values stay head and co_head so existing records keep working. */
+export function wingRoleLabel(position?: string | null): string {
+  const value = String(position || '').toLowerCase().replace(/-/g, '_');
+  if (value === 'head') return 'AIChE Executive';
+  if (value === 'co_head' || value === 'cohead') return 'IIChE Associate';
+  if (value === 'member') return 'Member';
+  return '';
+}
+
+/** Header title for the signed-in member. AIChE members see AIChE; IIChE members see IIChE. */
 export function chapterHeaderName(society?: string | null): string {
   return String(society || '').toLowerCase() === 'aiche' ? 'AIChE AVVU SC' : 'IIChE AVVU SC';
 }

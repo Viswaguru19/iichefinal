@@ -70,7 +70,7 @@ export default async function CommitteeDetailPage({ params }: { params: { id: st
           <div className="mb-8">
             <h2 className="text-2xl font-bold text-gray-900 mb-4 flex items-center gap-2">
               <Crown className="w-6 h-6 text-yellow-500" />
-              Committee Head{heads.length > 1 ? 's' : ''}
+              AIChE Executive{heads.length > 1 ? 's' : ''}
             </h2>
             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
               {heads.map((member: any) => (
@@ -84,7 +84,7 @@ export default async function CommitteeDetailPage({ params }: { params: { id: st
           <div className="mb-8">
             <h2 className="text-2xl font-bold text-gray-900 mb-4 flex items-center gap-2">
               <Star className="w-6 h-6 text-blue-500" />
-              Co-Head{coHeads.length > 1 ? 's' : ''}
+              IIChE Associate{coHeads.length > 1 ? 's' : ''}
             </h2>
             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
               {coHeads.map((member: any) => (

@@ -168,14 +168,14 @@ export default function ApprovalActions({ user, committees }: any) {
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
             >
               <option value="member">Member</option>
-              <option value="co_head">Co-head</option>
-              <option value="head">Head</option>
+              <option value="co_head">IIChE Associate</option>
+              <option value="head">AIChE Executive</option>
             </select>
           </div>
 
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
-              Executive office (optional)
+              Office bearer post (optional)
             </label>
             <select
               value={executiveOffice}
@@ -189,7 +189,7 @@ export default function ApprovalActions({ user, committees }: any) {
                 </option>
               ))}
             </select>
-            <p className="text-xs text-gray-500 mt-1">Sets EC portal access when selected.</p>
+            <p className="text-xs text-gray-500 mt-1">Same posts for AIChE and IIChE. AIChE executives are eligible.</p>
           </div>
         </div>
       )}

@@ -8,6 +8,8 @@ import EditUserModal from '@/components/dashboard/EditUserModal';
 import UserToggle from '@/components/dashboard/UserToggle';
 import UserProfilePhotoModal from '@/components/admin/UserProfilePhotoModal';
 import Image from 'next/image';
+import { officePostLabel } from '@/lib/user-approval';
+import { wingRoleLabel } from '@/lib/chapter';
 
 interface User {
   id: string;
@@ -27,6 +29,8 @@ interface UserTableProps {
 
 export default function UserTable({ initialUsers, committees }: UserTableProps) {
   const [users, setUsers] = useState(initialUsers);
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [photoUser, setPhotoUser] = useState<User | null>(null);
   const [resettingUserId, setResettingUserId] = useState<string | null>(null);
@@ -39,20 +43,24 @@ export default function UserTable({ initialUsers, committees }: UserTableProps) 
   } | null>(null);
   const supabase = createClient();
 
-  async function deleteUser(userId: string, userName: string) {
-    if (!confirm(`Delete user ${userName}? This removes their login and profile. This cannot be undone.`)) return;
-
+  async function deleteUser() {
+    if (!pendingDelete) return;
+    setDeleting(true);
     try {
       const res = await fetch('/api/admin/delete-user', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId }),
+        body: JSON.stringify({ userId: pendingDelete.id }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Delete failed');
+      setPendingDelete(null);
+      toast.success('Member removed');
       await refreshUsers();
     } catch (error: any) {
-      alert(error.message);
+      toast.error(error.message || 'Could not delete this member');
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -119,7 +127,7 @@ export default function UserTable({ initialUsers, committees }: UserTableProps) 
               <th className="text-left py-3 px-4">Name</th>
               <th className="text-left py-3 px-4">Email</th>
               <th className="text-left py-3 px-4">Username</th>
-              <th className="text-left py-3 px-4">Executive Role</th>
+              <th className="text-left py-3 px-4">Office bearer</th>
               <th className="text-left py-3 px-4">Wings</th>
               <th className="text-left py-3 px-4">Status</th>
               <th className="text-left py-3 px-4">Actions</th>
@@ -159,17 +167,19 @@ export default function UserTable({ initialUsers, committees }: UserTableProps) 
                   <span className="font-mono bg-gray-100 px-2 py-1 rounded">{u.username || '-'}</span>
                 </td>
                 <td className="py-3 px-4">
-                  {u.executive_role ? (
+                  {officePostLabel(u.executive_role) ? (
                     <span className="text-xs bg-purple-100 text-purple-800 px-2 py-1 rounded-full">
-                      {u.executive_role.replace(/_/g, ' ')}
+                      {officePostLabel(u.executive_role)}
                     </span>
+                  ) : u.executive_role ? (
+                    <span className="text-xs text-gray-500">Access kept</span>
                   ) : '-'}
                 </td>
                 <td className="py-3 px-4">
                   <div className="space-y-1">
                     {u.committees?.map((c: any, i: number) => (
                       <div key={i} className="text-xs">
-                        {committees.find(com => com.id === c.committee_id)?.name} ({c.position})
+                        {committees.find(com => com.id === c.committee_id)?.name} ({wingRoleLabel(c.position) || c.position})
                       </div>
                     ))}
                   </div>
@@ -198,8 +208,10 @@ export default function UserTable({ initialUsers, committees }: UserTableProps) 
                     </button>
                     <UserToggle userId={u.id} currentStatus={u.approved} onUpdate={refreshUsers} />
                     <button
-                      onClick={() => deleteUser(u.id, u.name)}
+                      type="button"
+                      onClick={() => setPendingDelete({ id: u.id, name: u.name })}
                       className="text-red-600 hover:text-red-700"
+                      title="Delete member"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -269,6 +281,35 @@ export default function UserTable({ initialUsers, committees }: UserTableProps) 
             >
               Done
             </button>
+          </div>
+        </div>
+      )}
+
+      {pendingDelete && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="glass-strong rounded-2xl p-6 max-w-md w-full">
+            <h2 className="text-xl font-bold text-gray-900 mb-2">Delete {pendingDelete.name}?</h2>
+            <p className="text-sm text-gray-600 mb-4">
+              This removes their login. Folders and events they created stay, without their name on them.
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingDelete(null)}
+                disabled={deleting}
+                className="flex-1 py-2 rounded-xl border font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void deleteUser()}
+                disabled={deleting}
+                className="flex-1 py-2 rounded-xl bg-red-600 text-white font-semibold disabled:opacity-50"
+              >
+                {deleting ? 'Deleting…' : 'Delete'}
+              </button>
+            </div>
           </div>
         </div>
       )}

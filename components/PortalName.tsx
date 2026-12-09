@@ -17,7 +17,7 @@ function nameFromCache() {
   return CHAPTER_NAME;
 }
 
-/** Signed-in Executives see AIChE AVVU SC. Associates see IIChE AVVU SC. */
+/** Signed-in AIChE members see AIChE AVVU SC. IIChE members see IIChE AVVU SC. */
 export function usePortalName() {
   const [name, setName] = useState(CHAPTER_NAME);
 

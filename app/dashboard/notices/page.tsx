@@ -98,16 +98,18 @@ export default function NoticeBoardPage({ embedded = false }: { embedded?: boole
   }
 
   const board = (
-    <div className={`space-y-4 ${embedded ? 'max-h-[42rem] overflow-y-auto pr-1' : ''}`}>
+    <div className={embedded ? 'contents' : 'space-y-4'}>
       {loading ? (
-        <div className="premium-panel rounded-2xl p-6 text-sm text-gray-500">Loading the notice board…</div>
+        <div className="premium-panel rounded-2xl p-6 text-sm text-gray-500 md:[grid-area:notice-post]">Loading the notice board…</div>
       ) : (
         <>
-        <p className="text-sm text-gray-600">
-          Messages posted by the HOD, faculty, and office bearers.
-        </p>
+        {embedded ? null : (
+          <p className="text-sm text-gray-600">
+            Messages posted by the HOD, faculty, and office bearers.
+          </p>
+        )}
         {canPost && (
-          <div className="premium-panel rounded-2xl p-4 space-y-2">
+          <div className={`premium-panel rounded-2xl p-4 space-y-2 h-full flex flex-col ${embedded ? 'md:[grid-area:notice-post]' : ''}`}>
             <h2 className="font-bold text-gray-900">Post a notice</h2>
             <input
               className="w-full border rounded-lg px-3 py-2 text-sm"
@@ -116,7 +118,7 @@ export default function NoticeBoardPage({ embedded = false }: { embedded?: boole
               placeholder="Title"
             />
             <textarea
-              className="w-full border rounded-lg px-3 py-2 text-sm min-h-[120px]"
+              className={`w-full border rounded-lg px-3 py-2 text-sm flex-1 ${embedded ? 'min-h-[7rem]' : 'min-h-[120px]'}`}
               value={body}
               onChange={(event) => setBody(event.target.value)}
               placeholder="Write the message"
@@ -125,7 +127,7 @@ export default function NoticeBoardPage({ embedded = false }: { embedded?: boole
               type="button"
               disabled={posting}
               onClick={postNotice}
-              className="px-4 py-2 rounded-xl bg-teal-700 text-white text-sm font-semibold disabled:opacity-50"
+              className="self-start px-4 py-2 rounded-xl bg-teal-700 text-white text-sm font-semibold disabled:opacity-50"
             >
               {posting ? 'Posting…' : 'Post notice'}
             </button>
@@ -133,9 +135,9 @@ export default function NoticeBoardPage({ embedded = false }: { embedded?: boole
         )}
         {message && <p className="text-sm text-gray-700">{message}</p>}
         {notices.length === 0 ? (
-          <div className="premium-panel rounded-2xl p-6 text-sm text-gray-500">No notices yet.</div>
+          <div className={`premium-panel rounded-2xl p-6 text-sm text-gray-500 h-full ${embedded ? 'md:[grid-area:notice-list]' : ''}`}>No notices yet.</div>
         ) : (
-          <ul className="space-y-3">
+          <ul className={`space-y-3 h-full ${embedded ? 'md:[grid-area:notice-list]' : ''}`}>
             {notices.map((notice) => (
               <li key={notice.id} className="premium-panel rounded-2xl p-4">
                 <div className="flex items-start justify-between gap-3">

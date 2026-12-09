@@ -46,7 +46,7 @@ export default function BulkImportForm({ committees }: { committees: any[] }) {
         <code className="text-xs text-blue-900">Swarnakamatchi R,swarnakamatchi@example.com,swarna,secretary,,</code>
         <p className="text-xs text-blue-700 mt-2">Multiple committees: separate with semicolon (;)</p>
         <p className="text-xs text-blue-700">Position: member, head, co_head</p>
-        <p className="text-xs text-blue-700">Executive roles: secretary, associate_secretary, joint_secretary, associate_joint_secretary, treasurer, associate_treasurer</p>
+        <p className="text-xs text-blue-700">Office bearer posts: president, vice_president, secretary, treasurer</p>
       </div>
 
       <textarea

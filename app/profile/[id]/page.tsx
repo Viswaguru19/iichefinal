@@ -6,6 +6,8 @@ import PortalName from '@/components/PortalName';
 import DashboardAtmosphere from '@/components/react-bits/DashboardAtmosphere';
 import GradientText from '@/components/react-bits/GradientText';
 import { formatPortalDate } from '@/lib/portal-date';
+import { formatExecutiveRole } from '@/lib/ec-election';
+import { isCurrentOfficePost } from '@/lib/user-approval';
 
 export default async function PublicProfilePage({ params }: { params: { id: string } }) {
   const supabase = await createClient();
@@ -100,11 +102,11 @@ export default async function PublicProfilePage({ params }: { params: { id: stri
             <div className="text-center mb-8">
               <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-2">{profile.name}</h1>
 
-              {(profile as any).executive_role && (
+              {isCurrentOfficePost((profile as any).executive_role) && (
                 <div className="flex justify-center mb-3">
                   <span className="bg-gradient-to-r from-amber-400 to-orange-500 text-white px-6 py-2 rounded-full font-semibold text-sm flex items-center gap-2 shadow-md shadow-amber-500/20">
                     <Award className="w-4 h-4" />
-                    {String((profile as any).executive_role).replace(/_/g, ' ').toUpperCase()}
+                    {formatExecutiveRole((profile as any).executive_role)}
                   </span>
                 </div>
               )}

@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 
 export async function POST(request: Request) {
   try {
-    const { name, email, username, role, committee_id, position } = await request.json();
+    const { name, email, username, role, committee_id, position, society } = await request.json();
 
     const supabaseAdmin = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -27,6 +27,7 @@ export async function POST(request: Request) {
         email,
         username,
         role,
+        society: society === 'aiche' || society === 'iiche' ? society : (role === 'committee_head' ? 'aiche' : 'iiche'),
         approved: true,
       });
 

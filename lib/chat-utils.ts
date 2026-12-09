@@ -413,11 +413,11 @@ export async function createExecutiveChat() {
     const userIds = ecMembers.map((u: { id: string }) => u.id);
 
     return createChatGroup(
-        'Executive Committee',
+        'Office bearers',
         'executive',
         userIds[0],
         undefined,
-        'Private chat for Executive Committee members',
+        'Private chat for AIChE and IIChE office bearers',
         userIds
     );
 }

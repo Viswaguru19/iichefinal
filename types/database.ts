@@ -17,6 +17,8 @@ export type UserRole =
   | 'committee_member';
 
 export type ExecutiveRole =
+  | 'president'
+  | 'vice_president'
   | 'secretary'
   | 'joint_secretary'
   | 'associate_secretary'

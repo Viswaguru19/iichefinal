@@ -98,7 +98,7 @@ export default function DashboardHiringPage() {
   }, [load]);
 
   const promoteLastYear = async () => {
-    if (!confirm("Move last year's selected hires from IIChE Associates to AIChE Executives? This year's hires stay Associates.")) return;
+    if (!confirm("Move last year's IIChE associates to AIChE executive in the same wing? This year's associates stay.")) return;
     const { data, error } = await supabase.rpc('promote_hired_associates_to_executives');
     if (error) {
       toast.error(error.message);
@@ -109,7 +109,7 @@ export default function DashboardHiringPage() {
       toast.error(result?.error === 'forbidden' ? 'Not allowed' : 'Could not update members');
       return;
     }
-    toast.success(result.promoted ? `Moved ${result.promoted} member(s) to AIChE Executives.` : 'No earlier hires to move.');
+      toast.success(result.promoted ? `Moved ${result.promoted} associate(s) to AIChE executive.` : 'No earlier associates to move.');
   };
 
   const saveRubric = async (next: RubricItem[]) => {
@@ -194,7 +194,7 @@ export default function DashboardHiringPage() {
               <div>
                 <h2 className="text-lg font-bold text-gray-900">Hiring visibility</h2>
                 <p className="text-gray-600 text-sm mt-1">
-                  Hired members join as IIChE Associates. Next year, move last year&apos;s hires to AIChE Executives.
+                  Hired members join a wing as IIChE associates. Next year they become AIChE executives in that same wing.
                   Open a name to read the application, ask the questions, enter rubric marks, and allot a wing.
                 </p>
               </div>

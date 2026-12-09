@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import type { UserRole, ExecutiveRole } from '@/types/database';
+import { officeBearerChoices } from '@/lib/user-approval';
+import { wingRoleLabel } from '@/lib/chapter';
 import PortalLoadingScreen from '@/components/PortalLoadingScreen';
 import { canManageMemberPasswords } from '@/lib/member-password';
 
@@ -287,9 +289,9 @@ export default function UserManagementPage() {
                             <option value="faculty_advisor">Faculty Advisor</option>
                             <option value="secretary">Secretary</option>
                             <option value="treasurer">Treasurer</option>
-                            <option value="committee_head">Committee Head</option>
-                            <option value="committee_cohead">Committee Co-Head</option>
-                            <option value="committee_member">Committee Member</option>
+                            <option value="committee_head">AIChE Executive</option>
+                            <option value="committee_cohead">IIChE Associate</option>
+                            <option value="committee_member">Member</option>
                         </select>
 
                         {/* Status Filter */}
@@ -349,7 +351,13 @@ export default function UserManagementPage() {
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap">
                                             <div className="text-sm text-gray-900">
-                                                {user.role.replace(/_/g, ' ').replace(/\b\w/g, (l: string) => l.toUpperCase())}
+                                                {user.role === 'committee_head'
+                                                    ? 'AIChE Executive'
+                                                    : user.role === 'committee_cohead'
+                                                      ? 'IIChE Associate'
+                                                      : user.role === 'committee_member'
+                                                        ? 'Member'
+                                                        : user.role.replace(/_/g, ' ').replace(/\b\w/g, (l: string) => l.toUpperCase())}
                                             </div>
                                             {user.executive_role && (
                                                 <div className="text-xs text-blue-600">
@@ -368,7 +376,7 @@ export default function UserManagementPage() {
                                                 {user.committee_members?.map((cm: any, idx: number) => (
                                                     <div key={idx} className="mb-1">
                                                         {cm.committee.name}
-                                                        <span className="text-xs text-gray-500 ml-1">({cm.position})</span>
+                                                        <span className="text-xs text-gray-500 ml-1">({wingRoleLabel(cm.position) || cm.position})</span>
                                                     </div>
                                                 ))}
                                             </div>
@@ -508,14 +516,7 @@ function EditRoleModal({ user, onClose, onSave }: any) {
         'committee_member',
     ];
 
-    const executiveRoles: ExecutiveRole[] = [
-        'secretary',
-        'joint_secretary',
-        'associate_secretary',
-        'associate_joint_secretary',
-        'treasurer',
-        'associate_treasurer',
-    ];
+    const executiveRoles = officeBearerChoices(user.executive_role);
 
     return (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50">
@@ -536,7 +537,7 @@ function EditRoleModal({ user, onClose, onSave }: any) {
                     >
                         {roles.map((r) => (
                             <option key={r} value={r}>
-                                {r.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase())}
+                                {r === 'committee_head' ? 'AIChE Executive' : r === 'committee_cohead' ? 'IIChE Associate' : r === 'committee_member' ? 'Member' : r.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase())}
                             </option>
                         ))}
                     </select>
@@ -544,7 +545,7 @@ function EditRoleModal({ user, onClose, onSave }: any) {
 
                 <div className="mb-6">
                     <label className="block text-sm font-medium text-gray-700 mb-2">
-                        Executive Role (Optional)
+                        Office bearer post (optional)
                     </label>
                     <select
                         value={executiveRole || ''}
@@ -552,9 +553,9 @@ function EditRoleModal({ user, onClose, onSave }: any) {
                         className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
                     >
                         <option value="">None</option>
-                        {executiveRoles.map((r) => (
-                            <option key={r} value={r}>
-                                {r.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase())}
+                        {executiveRoles.map((option) => (
+                            <option key={option.value} value={option.value}>
+                                {option.label}
                             </option>
                         ))}
                     </select>
