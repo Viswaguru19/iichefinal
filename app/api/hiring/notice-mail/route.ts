@@ -41,7 +41,8 @@ export async function POST(request: Request) {
 
   const { data: apps, error } = await supabase
     .from('hiring_applications')
-    .select('id, name, email, application_file, resume');
+    .select('id, name, email, application_file, resume')
+    .is('removed_at', null);
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
 
   const rows = (apps || []) as {

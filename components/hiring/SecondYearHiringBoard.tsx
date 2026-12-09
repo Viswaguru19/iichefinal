@@ -359,6 +359,32 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
     onSaved();
   }
 
+  async function removeFromHiring(app: HiringApplicant) {
+    const wing = app.selected_committee_id ? names[app.selected_committee_id] : '';
+    const prompt = wing
+      ? `Remove ${app.name} from hiring and from ${wing}?`
+      : `Remove ${app.name} from hiring?`;
+    if (!window.confirm(prompt)) return;
+    setSaving(true);
+    setMessage('');
+    const { data, error } = await supabase.rpc('remove_hiring_applicant', { p_application_id: app.id });
+    setSaving(false);
+    if (error) {
+      setMessage(error.message);
+      return;
+    }
+    const res = data as { ok?: boolean; error?: string };
+    if (!res?.ok) {
+      setMessage(res?.error || 'Could not remove them');
+      return;
+    }
+    if (draft?.id === app.id) {
+      setDraft(null);
+      setOpenId(null);
+    }
+    onSaved();
+  }
+
   async function sendAllotmentMails() {
     const count = applications.filter((app) => app.selected_committee_id).length;
     if (count === 0) {
@@ -695,6 +721,16 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
                 3 {prefLabel(app, 3)}
               </>
             )}
+            <button
+              type="button"
+              className="mt-1 block text-rose-700 hover:underline"
+              onClick={(event) => {
+                event.stopPropagation();
+                removeFromHiring(app);
+              }}
+            >
+              Remove
+            </button>
           </td>
         </tr>
       );
@@ -829,13 +865,20 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
                   ) : (
                     <ul className="mt-1 space-y-0.5">
                       {allotted.map((person) => (
-                        <li key={person.id}>
+                        <li key={person.id} className="flex items-center justify-between gap-2">
                           <button
                             type="button"
-                            className="text-sm font-semibold text-emerald-800 hover:underline"
+                            className="text-sm font-semibold text-emerald-800 hover:underline text-left"
                             onClick={() => openApplicant(person)}
                           >
                             {person.name}
+                          </button>
+                          <button
+                            type="button"
+                            className="text-xs text-rose-700 shrink-0"
+                            onClick={() => removeFromHiring(person)}
+                          >
+                            Remove
                           </button>
                         </li>
                       ))}
@@ -1350,6 +1393,14 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
               <p className="text-xs text-gray-500 mt-2">
                 Allotting does not send mail. Use Send mail to all allotted candidates when the list is ready.
               </p>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => removeFromHiring(draft)}
+                className="mt-3 text-sm font-semibold text-rose-700 disabled:opacity-50"
+              >
+                Remove from hiring{draft.selected_committee_id ? ' and this wing' : ''}
+              </button>
             </div>
 
             {message && <p className="mt-4 text-sm text-gray-700">{message}</p>}

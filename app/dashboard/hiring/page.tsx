@@ -69,7 +69,11 @@ export default function DashboardHiringPage() {
     const clist = (com as CommitteeOpt[]) || [];
     setCommitteeNames(Object.fromEntries(clist.map((c) => [c.id, c.name])));
 
-    const { data: apps } = await supabase.from('hiring_applications').select('*').order('created_at', { ascending: false });
+    const { data: apps } = await supabase
+      .from('hiring_applications')
+      .select('*')
+      .is('removed_at', null)
+      .order('created_at', { ascending: false });
 
     const list = (apps as AppRow[]) || [];
     setApplications(list);
