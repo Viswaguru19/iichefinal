@@ -13,15 +13,42 @@ export const PROPOSAL_STAGE = {
 
 /** A proposal starts one step above whoever proposed it. */
 export function initialProposalStatus(opts: {
-  isFacultyOrAdmin: boolean;
+  isFaculty: boolean;
+  isAdmin: boolean;
   isOfficeBearer: boolean;
   wingPosition: string | null | undefined;
 }): string {
-  if (opts.isFacultyOrAdmin) return 'active';
+  if (opts.isFaculty) return 'active';
+  // Office bearers still need faculty approval, including the President and Vice President who hold admin.
   if (opts.isOfficeBearer) return PROPOSAL_STAGE.faculty;
+  if (opts.isAdmin) return 'active';
   const pos = String(opts.wingPosition || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
   if (pos === 'head') return PROPOSAL_STAGE.officeBearers;
   return PROPOSAL_STAGE.executive;
+}
+
+export type ProposalStep = 'executive' | 'officeBearers' | 'faculty';
+
+type Proposer = {
+  is_faculty?: boolean | null;
+  is_admin?: boolean | null;
+  executive_role?: string | null;
+  committee_members?: { committee_id?: string | null; position?: string | null }[] | null;
+} | null | undefined;
+
+/** Approval steps a proposal passes through, from the step above its proposer up to faculty. */
+export function proposalStepsFor(proposer: Proposer, committeeId: string | null | undefined): ProposalStep[] {
+  const membership = (proposer?.committee_members || []).find((m) => m.committee_id === committeeId);
+  const start = initialProposalStatus({
+    isFaculty: !!proposer?.is_faculty,
+    isAdmin: !!proposer?.is_admin,
+    isOfficeBearer: !!proposer?.executive_role,
+    wingPosition: membership?.position,
+  });
+  if (start === PROPOSAL_STAGE.executive) return ['executive', 'officeBearers', 'faculty'];
+  if (start === PROPOSAL_STAGE.officeBearers) return ['officeBearers', 'faculty'];
+  if (start === PROPOSAL_STAGE.faculty) return ['faculty'];
+  return [];
 }
 
 export type ProposalHeadApprovalMode = 'single_head' | 'two_heads';

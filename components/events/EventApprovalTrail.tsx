@@ -2,6 +2,7 @@
 
 import { Check, Clock } from 'lucide-react';
 import { formatPortalDate } from '@/lib/portal-date';
+import { proposalStepsFor } from '@/lib/proposal-workflow-rules';
 
 export type EventApprovalSource = {
   status: string;
@@ -19,6 +20,8 @@ export type EventApprovalSource = {
     approved_at?: string | null;
     profiles?: { name?: string } | null;
   }[];
+  committee_id?: string | null;
+  proposer?: Parameters<typeof proposalStepsFor>[0];
 };
 
 export type EventApprovalStep = {
@@ -51,7 +54,7 @@ export function buildEventApprovalSteps(event: EventApprovalSource): EventApprov
   const ecNames = ecRows.map((a) => a.profiles?.name).filter(Boolean).join(', ');
   const lastEcAt = ecRows[ecRows.length - 1]?.approved_at || undefined;
 
-  return [
+  const all: EventApprovalStep[] = [
     {
       key: 'head',
       role: 'Executive',
@@ -74,6 +77,16 @@ export function buildEventApprovalSteps(event: EventApprovalSource): EventApprov
       at: event.faculty_approved_at || undefined,
     },
   ];
+  if (!event.proposer) return all;
+  const required = proposalStepsFor(event.proposer, event.committee_id);
+  const stepKey = { head: 'executive', ec: 'officeBearers', faculty: 'faculty' } as const;
+  return all.filter(
+    (step) =>
+      required.includes(stepKey[step.key as keyof typeof stepKey]) ||
+      (step.key === 'head' && !!event.head_approved_by) ||
+      (step.key === 'ec' && ecRows.length > 0) ||
+      (step.key === 'faculty' && !!event.faculty_approved_by),
+  );
 }
 
 export default function EventApprovalTrail({
@@ -84,6 +97,7 @@ export default function EventApprovalTrail({
   className?: string;
 }) {
   const steps = buildEventApprovalSteps(event);
+  if (steps.length === 0) return null;
 
   return (
     <div className={`rounded-xl border border-gray-200 bg-white px-2 py-3 sm:px-3 ${className}`}>

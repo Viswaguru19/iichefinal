@@ -26,7 +26,7 @@ import EventPhotosDropZone from '@/components/events/EventPhotosDropZone';
 import { isPortalAdmin } from '@/lib/permissions';
 import { canSendEventParticipantEmail } from '@/lib/member-profile-edit';
 import { insertPortalNotifications } from '@/lib/portal-notifications-client';
-import { formatPortalDate, formatPortalDateTime } from '@/lib/portal-date';
+import { eventEndFromDay, formatEventDays, formatPortalDate, formatPortalDateTime, istDayKey } from '@/lib/portal-date';
 import { notifyAllPortalUsers } from '@/lib/portal-notify-helpers';
 import { findCommitteeIdByName, indexPortalDocument } from '@/lib/portal-document-index';
 import { computeEventOverallProgress, eventProgressTasks } from '@/lib/event-progress';
@@ -293,6 +293,7 @@ export default function EventDetailPage() {
   const [editingEventMeta, setEditingEventMeta] = useState(false);
   const [editEventDate, setEditEventDate] = useState('');
   const [editEventLocation, setEditEventLocation] = useState('');
+  const [editLastDay, setEditLastDay] = useState('');
   const [savingEventMeta, setSavingEventMeta] = useState(false);
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   const supabase = createClient();
@@ -750,21 +751,28 @@ export default function EventDetailPage() {
       toast.error('Date and time are required');
       return;
     }
+    const firstDay = editEventDate.slice(0, 10);
+    if (editLastDay && editLastDay < firstDay) {
+      toast.error('The last day has to be on or after the first day.');
+      return;
+    }
     setSavingEventMeta(true);
     try {
       const when = new Date(editEventDate).toISOString();
       const location = editEventLocation.trim() || null;
+      const endDate = editLastDay && editLastDay > firstDay ? eventEndFromDay(editLastDay) : null;
       const { error } = await supabase
         .from('events')
         .update({
           event_date: when,
           date: when,
+          end_date: endDate,
           location,
           updated_at: new Date().toISOString(),
         })
         .eq('id', event.id);
       if (error) throw error;
-      setEvent({ ...event, event_date: when, date: when, location });
+      setEvent({ ...event, event_date: when, date: when, end_date: endDate, location });
       setEditingEventMeta(false);
       toast.success('Event date and venue updated');
     } catch (err: unknown) {
@@ -779,7 +787,7 @@ export default function EventDetailPage() {
       // First, try to load the event with a simpler query
       const { data: eventData, error: eventError } = await supabase
         .from('events')
-        .select('*, committees(name)')
+        .select('*, committees(name), proposer:profiles!events_proposed_by_fkey(name, is_faculty, is_admin, executive_role, committee_members(committee_id, position))')
         .eq('id', params.id)
         .single();
 
@@ -1765,6 +1773,7 @@ export default function EventDetailPage() {
                   onClick={() => {
                     setEditEventDate(toDatetimeLocalValue(event.event_date || event.date));
                     setEditEventLocation(event.location || '');
+                    setEditLastDay(istDayKey(event.end_date));
                     setEditingEventMeta(true);
                   }}
                   className="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-600 hover:text-indigo-800"
@@ -1777,14 +1786,26 @@ export default function EventDetailPage() {
 
             {editingEventMeta ? (
               <div className="space-y-3 p-4 bg-indigo-50/60 rounded-xl border border-indigo-100">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-600 mb-1">Date &amp; time</label>
-                  <input
-                    type="datetime-local"
-                    value={editEventDate}
-                    onChange={(e) => setEditEventDate(e.target.value)}
-                    className="w-full max-w-md px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
-                  />
+                <div className="grid sm:grid-cols-2 gap-3 max-w-2xl">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">First day and start time</label>
+                    <input
+                      type="datetime-local"
+                      value={editEventDate}
+                      onChange={(e) => setEditEventDate(e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">Last day (multi-day events)</label>
+                    <input
+                      type="date"
+                      value={editLastDay}
+                      min={editEventDate ? editEventDate.slice(0, 10) : undefined}
+                      onChange={(e) => setEditLastDay(e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                    />
+                  </div>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-gray-600 mb-1">Venue</label>
@@ -1826,7 +1847,7 @@ export default function EventDetailPage() {
                   <div className="flex items-center gap-2 text-gray-600">
                     <Calendar className="w-5 h-5 shrink-0" />
                     <span>
-                      {formatPortalDateTime(event.event_date)}
+                      {formatEventDays(event.event_date, event.end_date)}
                     </span>
                   </div>
                 )}

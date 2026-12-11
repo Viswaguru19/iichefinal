@@ -7,7 +7,7 @@ import { createClient } from '@/lib/supabase/client';
 import PageHeader from '@/components/PageHeader';
 import PortalLoadingScreen from '@/components/PortalLoadingScreen';
 import DashboardAtmosphere from '@/components/react-bits/DashboardAtmosphere';
-import { formatPortalDate } from '@/lib/portal-date';
+import { eventDayKeys, formatPortalDate } from '@/lib/portal-date';
 
 type CalendarItem = {
   id: string;
@@ -70,7 +70,7 @@ export default function ChapterCalendar({ embedded = false }: { embedded?: boole
       const [{ data: events }, { data: meetings }] = await Promise.all([
         supabase
           .from('events')
-          .select('id, title, date, event_date, location, status, committees(name)')
+          .select('id, title, date, event_date, end_date, location, status, committees(name)')
           .order('date', { ascending: true }),
         supabase
           .from('meetings')
@@ -85,6 +85,7 @@ export default function ChapterCalendar({ embedded = false }: { embedded?: boole
         title?: string | null;
         date?: string | null;
         event_date?: string | null;
+        end_date?: string | null;
         location?: string | null;
         status?: string | null;
         committees?: { name?: string | null } | { name?: string | null }[] | null;
@@ -92,18 +93,21 @@ export default function ChapterCalendar({ embedded = false }: { embedded?: boole
         const status = String(event.status || '').toLowerCase();
         if (status === 'cancelled' || status === 'rejected') continue;
         const when = event.date || event.event_date || '';
-        const day = istDay(when);
-        if (!day) continue;
+        const days = eventDayKeys(when, event.end_date);
+        if (days.length === 0) continue;
         const committee = Array.isArray(event.committees) ? event.committees[0] : event.committees;
-        planned.push({
-          id: event.id,
-          kind: 'event',
-          title: event.title || 'Event',
-          day,
-          when,
-          place: event.location || '',
-          detail: committee?.name || 'Chapter event',
-          href: `/dashboard/event-detail/${event.id}`,
+        const wing = committee?.name || 'Chapter event';
+        days.forEach((day, index) => {
+          planned.push({
+            id: days.length > 1 ? `${event.id}:${day}` : event.id,
+            kind: 'event',
+            title: event.title || 'Event',
+            day,
+            when: index === 0 ? when : `${day}T00:00:00+05:30`,
+            place: event.location || '',
+            detail: days.length > 1 ? `Day ${index + 1} of ${days.length} · ${wing}` : wing,
+            href: `/dashboard/event-detail/${event.id}`,
+          });
         });
       }
       for (const meeting of (meetings || []) as {

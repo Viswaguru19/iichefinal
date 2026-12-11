@@ -14,11 +14,13 @@ import {
 } from '@/lib/portal-notify-helpers';
 import { indexPortalDocument } from '@/lib/portal-document-index';
 import { initialProposalStatus, PROPOSAL_STAGE } from '@/lib/proposal-workflow-rules';
+import { eventDayKeys, eventEndFromDay } from '@/lib/portal-date';
 
 export default function ProposeEventPage() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [eventDate, setEventDate] = useState('');
+  const [lastDay, setLastDay] = useState('');
   const [location, setLocation] = useState('');
   const [budget, setBudget] = useState('');
   const [duration, setDuration] = useState('');
@@ -36,6 +38,10 @@ export default function ProposeEventPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (lastDay && eventDate && lastDay < eventDate.slice(0, 10)) {
+      toast.error('The last day has to be on or after the first day.');
+      return;
+    }
     setLoading(true);
 
     try {
@@ -88,7 +94,8 @@ export default function ProposeEventPage() {
         .single();
 
       const initialStatus = initialProposalStatus({
-        isFacultyOrAdmin: !!(profile?.is_faculty || profile?.is_admin),
+        isFaculty: !!profile?.is_faculty,
+        isAdmin: !!profile?.is_admin,
         isOfficeBearer: profile?.executive_role != null,
         wingPosition: (membership as any)?.position,
       });
@@ -104,6 +111,7 @@ export default function ProposeEventPage() {
           description,
           date: when,
           event_date: when,
+          end_date: lastDay && lastDay > eventDate.slice(0, 10) ? eventEndFromDay(lastDay) : null,
           location,
           budget: parseFloat(budget) || null,
           event_duration: duration || null,
@@ -196,10 +204,25 @@ export default function ProposeEventPage() {
               <textarea value={description} onChange={(e) => setDescription(e.target.value)} required rows={4} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" />
             </div>
 
-            <div className="grid md:grid-cols-2 gap-4">
+            <div className="grid md:grid-cols-3 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Event Date *</label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">First day and start time *</label>
                 <input type="datetime-local" value={eventDate} onChange={(e) => setEventDate(e.target.value)} required className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Last day (multi-day events)</label>
+                <input
+                  type="date"
+                  value={lastDay}
+                  min={eventDate ? eventDate.slice(0, 10) : undefined}
+                  onChange={(e) => setLastDay(e.target.value)}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                />
+                <p className="text-xs text-gray-500 mt-1">
+                  {eventDate && lastDay > eventDate.slice(0, 10)
+                    ? `${eventDayKeys(`${eventDate.slice(0, 10)}T12:00:00+05:30`, `${lastDay}T12:00:00+05:30`).length}-day event`
+                    : 'Leave empty for a one-day event'}
+                </p>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Location</label>
@@ -210,7 +233,7 @@ export default function ProposeEventPage() {
             <div className="grid md:grid-cols-3 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Duration</label>
-                <input type="text" value={duration} onChange={(e) => setDuration(e.target.value)} placeholder="e.g. 2 hours" className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" />
+                <input type="text" value={duration} onChange={(e) => setDuration(e.target.value)} placeholder="e.g. 2 hours / 9 AM–4 PM each day" className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" />
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Budget (₹)</label>

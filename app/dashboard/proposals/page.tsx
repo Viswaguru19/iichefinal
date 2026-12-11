@@ -9,13 +9,14 @@ import DashboardAtmosphere from '@/components/react-bits/DashboardAtmosphere';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle, XCircle, Clock, Users, Crown, Edit, AlertTriangle, Ban, CalendarDays, Send, RotateCcw, Sparkles, ArrowLeft, Filter, Bell } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { formatPortalDateTime } from '@/lib/portal-date';
+import { formatEventDays, shiftedEventEnd } from '@/lib/portal-date';
 import EditEventModal from '@/components/proposals/EditEventModal';
 import RevokeModal from '@/components/proposals/RevokeModal';
 import EditHistoryView from '@/components/proposals/EditHistoryView';
 import ReminderButton from '@/components/ReminderButton';
 import {
   normalizeProposalThresholds,
+  proposalStepsFor,
   executiveRoleCountsForProposalEc,
   proposalEcSatisfied,
   proposalEcProgress,
@@ -132,7 +133,7 @@ function ProposalsPageClient() {
     const { data } = await supabase
       .from('events')
       .select(
-        `*, committee:committees(name), proposer:profiles!events_proposed_by_fkey(name), associate_approver:profiles!events_associate_approved_by_fkey(name), head_approver:profiles!events_head_approved_by_fkey(name), faculty_approver:profiles!events_faculty_approved_by_fkey(name)`,
+        `*, committee:committees(name), proposer:profiles!events_proposed_by_fkey(name, is_faculty, is_admin, executive_role, committee_members(committee_id, position)), associate_approver:profiles!events_associate_approved_by_fkey(name), head_approver:profiles!events_head_approved_by_fkey(name), faculty_approver:profiles!events_faculty_approved_by_fkey(name)`,
       )
       .order('created_at', { ascending: false });
     setProposals(data || []);
@@ -287,7 +288,11 @@ function ProposalsPageClient() {
     if (!selectedProposal || !newDate) { toast.error('Select a date'); return; }
     setLoading(true);
     try {
-      await supabase.from('events').update({ date: newDate, event_date: newDate }).eq('id', selectedProposal.id);
+      const when = new Date(newDate).toISOString();
+      await supabase
+        .from('events')
+        .update({ date: when, event_date: when, end_date: shiftedEventEnd(selectedProposal.date || selectedProposal.event_date, selectedProposal.end_date, when) })
+        .eq('id', selectedProposal.id);
       toast.success('Date updated'); setShowDateModal(false); setSelectedProposal(null); setNewDate(''); loadProposals();
     } catch (e: any) { toast.error(e.message); } finally { setLoading(false); }
   }
@@ -316,7 +321,6 @@ function ProposalsPageClient() {
   const isFaculty = userProfile?.is_faculty || false;
   const isAdmin = userProfile?.is_admin || false;
   const isEC = userProfile?.executive_role !== null && userProfile?.executive_role !== undefined;
-
   const committeeRole = (committeeId: string) =>
     normalizeCommitteePosition(
       userProfile?.committee_members?.find((m: any) => m.committee_id === committeeId)?.position as string | undefined,
@@ -348,14 +352,15 @@ function ProposalsPageClient() {
     if (!(p.status === 'pending_ec_approval' || p.status === 'pending_faculty_approval')) return false;
     return isFaculty || isAdmin || isEC;
   };
-  const canApproveAsFaculty = (p: any) => (isFaculty || isAdmin) && p.status === 'pending_faculty_approval';
+  const canApproveAsFaculty = (p: any) => isFaculty && p.status === 'pending_faculty_approval';
   const canResubmitOwn = (p: any) => {
     const mine = p.proposed_by === userProfile?.id || p.created_by === userProfile?.id;
     return mine && ['rejected_by_head', 'cancelled'].includes(p.status);
   };
   const getResubmitStatus = (p: any) =>
     initialProposalStatus({
-      isFacultyOrAdmin: isFaculty || isAdmin,
+      isFaculty,
+      isAdmin,
       isOfficeBearer: isEC,
       wingPosition: committeeRole(p.committee_id),
     });
@@ -416,6 +421,16 @@ function ProposalsPageClient() {
               const ecProg = proposalEcProgress(proposalThresholds.proposal_ec_approval, approvedRows);
               const ecPct = ecProg.total > 0 ? (ecProg.done / ecProg.total) * 100 : 0;
               const grad = STATUS_GRADIENTS[proposal.status] || 'from-gray-400 to-gray-500';
+              const required = proposal.proposer ? proposalStepsFor(proposal.proposer, proposal.committee_id) : [];
+              const trailSteps = (['executive', 'officeBearers', 'faculty'] as const).filter(
+                (step) =>
+                  required.includes(step) ||
+                  (step === 'executive' && !!proposal.head_approved_by) ||
+                  (step === 'officeBearers' && approvedRows.length > 0) ||
+                  (step === 'faculty' && !!proposal.faculty_approved_by),
+              );
+              const approverName = (id: string | null | undefined, joined?: { name?: string } | null) =>
+                (id && (joined?.name || profilesMap[id]?.name)) || '';
 
               return (
                 <motion.div key={proposal.id}
@@ -460,7 +475,7 @@ function ProposalsPageClient() {
                   )}
 
                   <div className="grid grid-cols-2 gap-3 text-sm text-gray-500 mb-4 relative z-10">
-                    <div><span className="font-medium text-gray-600">Date:</span> {proposal.date ? formatPortalDateTime(proposal.date) : 'TBA'}</div>
+                    <div><span className="font-medium text-gray-600">Date:</span> {proposal.date ? formatEventDays(proposal.date, proposal.end_date) : 'TBA'}</div>
                     {proposal.location && <div><span className="font-medium text-gray-600">Location:</span> {proposal.location}</div>}
                     {proposal.budget && <div><span className="font-medium text-gray-600">Budget:</span> ₹{proposal.budget.toLocaleString('en-IN')}</div>}
                   </div>
@@ -498,10 +513,7 @@ function ProposalsPageClient() {
                     </div>
                   )}
 
-                  {(proposal.associate_approved_by ||
-                    proposal.head_approved_by ||
-                    approvedRows.length > 0 ||
-                    proposal.faculty_approved_by) && (
+                  {(trailSteps.length > 0 || proposal.associate_approved_by) && (
                     <div className="mb-4 p-3 rounded-xl bg-gray-50/80 relative z-10">
                       <p className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Approval Trail</p>
                       <div className="space-y-1.5">
@@ -518,50 +530,45 @@ function ProposalsPageClient() {
                             </span>
                           </div>
                         )}
-                        {proposal.head_approved_by && (
-                          <div className="flex items-center gap-2 text-sm">
-                            <div className="w-5 h-5 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center shrink-0">
-                              <CheckCircle className="w-3 h-3 text-white" />
-                            </div>
-                            <span className="text-gray-600">
-                              Executive: {proposal.head_approver?.name || profilesMap[proposal.head_approved_by]?.name || '—'}
-                            </span>
-                          </div>
-                        )}
-                        {approvedRows.length > 0 && (
-                          <div className="flex items-start gap-2 text-sm">
-                            <div className="w-5 h-5 rounded-full bg-gradient-to-br from-blue-400 to-indigo-500 flex items-center justify-center shrink-0 mt-0.5">
-                              <CheckCircle className="w-3 h-3 text-white" />
-                            </div>
-                            <div className="text-gray-600 min-w-0">
-                              <span className="font-medium text-gray-700">
-                                Office bearers ({ecProg.done}/{ecProg.total} slots
-                                {proposalThresholds.proposal_ec_approval === 'tiered_pair' ? ', sec. + joint' : ''})
+                        {trailSteps.map((step) => {
+                          const ecNames = approvedRows.map((a: any) => a.profiles?.name).filter(Boolean).join(', ');
+                          const row =
+                            step === 'executive'
+                              ? {
+                                  done: !!proposal.head_approved_by,
+                                  label: 'Executive:',
+                                  value: approverName(proposal.head_approved_by, proposal.head_approver),
+                                  color: 'from-amber-400 to-orange-500',
+                                }
+                              : step === 'officeBearers'
+                                ? {
+                                    done: ecProg.total > 0 && ecProg.done >= ecProg.total,
+                                    label: `Office bearers (${ecProg.done}/${ecProg.total} slots${proposalThresholds.proposal_ec_approval === 'tiered_pair' ? ', sec. + joint' : ''})`,
+                                    value: ecNames,
+                                    color: 'from-blue-400 to-indigo-500',
+                                  }
+                                : {
+                                    done: !!proposal.faculty_approved_by,
+                                    label: 'Faculty:',
+                                    value: approverName(proposal.faculty_approved_by, proposal.faculty_approver),
+                                    color: 'from-emerald-400 to-green-500',
+                                  };
+                          return (
+                            <div key={step} className="flex items-start gap-2 text-sm">
+                              {row.done ? (
+                                <div className={`w-5 h-5 rounded-full bg-gradient-to-br ${row.color} flex items-center justify-center shrink-0`}>
+                                  <CheckCircle className="w-3 h-3 text-white" />
+                                </div>
+                              ) : (
+                                <div className="w-5 h-5 rounded-full border-2 border-dashed border-gray-300 shrink-0" />
+                              )}
+                              <span className={row.done ? 'text-gray-600' : 'text-gray-400'}>
+                                <span className={row.done ? 'font-medium text-gray-700' : 'font-medium'}>{row.label}</span>
+                                {row.value ? ` ${step === 'officeBearers' ? '— ' : ''}${row.value}` : ''}
                               </span>
-                              <span className="text-gray-500"> — </span>
-                              <span>
-                                {approvals
-                                  .filter((a: any) => a.approved)
-                                  .map((a: any) => a.profiles?.name)
-                                  .filter(Boolean)
-                                  .join(', ') || '—'}
-                              </span>
                             </div>
-                          </div>
-                        )}
-                        {proposal.faculty_approved_by && (
-                          <div className="flex items-center gap-2 text-sm">
-                            <div className="w-5 h-5 rounded-full bg-gradient-to-br from-emerald-400 to-green-500 flex items-center justify-center shrink-0">
-                              <CheckCircle className="w-3 h-3 text-white" />
-                            </div>
-                            <span className="text-gray-600">
-                              Faculty:{' '}
-                              {proposal.faculty_approver?.name ||
-                                profilesMap[proposal.faculty_approved_by]?.name ||
-                                '—'}
-                            </span>
-                          </div>
-                        )}
+                          );
+                        })}
                       </div>
                     </div>
                   )}

@@ -2,7 +2,7 @@ import PortalName from '@/components/PortalName';
 import { createClient } from '@/lib/supabase/server';
 import Link from 'next/link';
 import { Calendar, MapPin } from 'lucide-react';
-import { formatPortalDate } from '@/lib/portal-date';
+import { eventDayKeys, formatEventDays, formatPortalDate } from '@/lib/portal-date';
 
 export default async function EventsPage() {
   const supabase = await createClient();
@@ -55,7 +55,7 @@ export default async function EventsPage() {
               <div className="space-y-2 text-sm text-gray-500">
                 <div className="flex items-center gap-2">
                   <Calendar className="w-4 h-4" />
-                  <span>{formatPortalDate(event.date)}</span>
+                  <span>{eventDayKeys(event.date, event.end_date).length > 1 ? formatEventDays(event.date, event.end_date) : formatPortalDate(event.date)}</span>
                 </div>
                 {event.location && (
                   <div className="flex items-center gap-2">

@@ -253,14 +253,20 @@ export default function DashboardHiringPage() {
             <div className="inline-flex rounded-xl border border-gray-200 bg-white p-1 text-sm font-semibold">
               <button
                 type="button"
-                onClick={() => setApplicantYear('2nd')}
+                onClick={() => {
+                  setApplicantYear('2nd');
+                  void load();
+                }}
                 className={`px-3 py-1.5 rounded-lg ${applicantYear === '2nd' ? 'bg-indigo-700 text-white' : 'text-gray-700'}`}
               >
                 2nd year
               </button>
               <button
                 type="button"
-                onClick={() => setApplicantYear('3rd')}
+                onClick={() => {
+                  setApplicantYear('3rd');
+                  void load();
+                }}
                 className={`px-3 py-1.5 rounded-lg ${applicantYear === '3rd' ? 'bg-indigo-700 text-white' : 'text-gray-700'}`}
               >
                 3rd year

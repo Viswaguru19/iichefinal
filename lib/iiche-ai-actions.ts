@@ -1483,7 +1483,8 @@ export async function proposeEvent(ctx: IicheAiToolCtx, args: Record<string, unk
 
   const p = profile as { executive_role?: string; is_faculty?: boolean; is_admin?: boolean } | null;
   const initialStatus = initialProposalStatus({
-    isFacultyOrAdmin: !!(p?.is_faculty || p?.is_admin),
+    isFaculty: !!p?.is_faculty,
+    isAdmin: !!p?.is_admin,
     isOfficeBearer: !!p?.executive_role,
     wingPosition: (membership as { position?: string } | null)?.position,
   });
@@ -1630,8 +1631,8 @@ export async function approveProposal(ctx: IicheAiToolCtx, args: Record<string, 
   }
 
   if (event.status === 'pending_faculty_approval') {
-    if (!isFaculty && !isAdmin) {
-      return `${go} Faculty approval for "${event.title}" is limited to faculty/admin.`;
+    if (!isFaculty) {
+      return `${go} Faculty approval for "${event.title}" is limited to faculty.`;
     }
     const { error: u } = await ctx.supabase.from('events').update({
       status: 'active',

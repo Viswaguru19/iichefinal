@@ -381,7 +381,7 @@ export async function approveEventAsFaculty(eventId: string, userId: string, use
         .eq('id', userId)
         .single();
 
-    if (!profile?.is_faculty && !profile?.is_admin) {
+    if (!profile?.is_faculty) {
         throw new Error('User does not have faculty approval permissions');
     }
 

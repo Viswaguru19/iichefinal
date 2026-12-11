@@ -93,7 +93,7 @@ export default async function DashboardPage() {
       .order('position'),
     supabase
       .from('events')
-      .select('*, committees(name)')
+      .select('*, committees(name), proposer:profiles!events_proposed_by_fkey(name, is_faculty, is_admin, executive_role, committee_members(committee_id, position))')
       .in('status', ['active', 'in_progress', 'faculty_approved'])
       .order('created_at', { ascending: false })
       .limit(10),

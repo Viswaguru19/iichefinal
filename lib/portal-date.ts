@@ -69,6 +69,53 @@ export function formatPortalDateTime(value: string | number | Date | null | unde
   return time ? `${day}/${month}/${year} ${time}` : `${day}/${month}/${year}`;
 }
 
+/** YYYY-MM-DD of a timestamp in IST. */
+export function istDayKey(value: string | number | Date | null | undefined): string {
+  const d = parsePortalDate(value);
+  if (!d) return '';
+  const { day, month, year } = formatIstParts(d, false);
+  return `${year}-${month}-${day}`;
+}
+
+/** Store the last day of a multi-day event as the end of that day in IST. */
+export function eventEndFromDay(day: string | null | undefined): string | null {
+  return day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? `${day}T23:59:00+05:30` : null;
+}
+
+/** Every IST day an event covers, first to last. One-day events give one day. */
+export function eventDayKeys(start: string | null | undefined, end?: string | null): string[] {
+  const first = istDayKey(start);
+  if (!first) return [];
+  const last = istDayKey(end);
+  if (!last || last <= first) return [first];
+  const days: string[] = [];
+  const cursor = new Date(`${first}T12:00:00Z`);
+  while (days.length < 60) {
+    const key = cursor.toISOString().slice(0, 10);
+    days.push(key);
+    if (key >= last) break;
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return days;
+}
+
+/** New end_date when a multi-day event moves to a new start, keeping its number of days. */
+export function shiftedEventEnd(oldStart: string | null | undefined, oldEnd: string | null | undefined, newStart: string): string | null {
+  const length = eventDayKeys(oldStart, oldEnd).length;
+  const first = istDayKey(newStart);
+  if (length <= 1 || !first) return null;
+  const last = new Date(`${first}T12:00:00Z`);
+  last.setUTCDate(last.getUTCDate() + length - 1);
+  return eventEndFromDay(last.toISOString().slice(0, 10));
+}
+
+/** "12/12/2026 – 14/12/2026 · 3 days" for multi-day events, the start date and time otherwise. */
+export function formatEventDays(start: string | null | undefined, end?: string | null): string {
+  const days = eventDayKeys(start, end);
+  if (days.length <= 1) return formatPortalDateTime(start);
+  return `${formatPortalDate(days[0])} – ${formatPortalDate(days[days.length - 1])} · ${days.length} days`;
+}
+
 export function toIsoDate(value: string | number | Date | null | undefined): string {
   const d = parsePortalDate(value);
   if (!d) return '';

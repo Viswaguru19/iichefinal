@@ -101,7 +101,9 @@ export default function NoticeApprovalFeed({ onCount }: { onCount?: (count: numb
       .limit(8);
 
     const visible = ((rows || []) as ProposalRow[]).filter((row) => {
-      if (isFaculty || isAdmin) return true;
+      if (isFaculty) return true;
+      if (row.status === 'pending_faculty_approval') return false;
+      if (isAdmin) return true;
       if (row.status === 'pending_ec_approval' && isOffice) {
         return executiveRoleCountsForProposalEc(profile?.executive_role, rules.proposal_ec_approval);
       }
@@ -115,7 +117,7 @@ export default function NoticeApprovalFeed({ onCount }: { onCount?: (count: numb
     });
     setProposals(visible);
 
-    if (isFaculty || isAdmin) {
+    if (isFaculty) {
       const { data: posterRows } = await supabase
         .from('events')
         .select('id, title, committees(name)')

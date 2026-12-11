@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import { X, Save } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { indexPortalDocument } from '@/lib/portal-document-index';
+import { eventEndFromDay, istDayKey } from '@/lib/portal-date';
 
 interface EditEventModalProps {
     event: any;
@@ -21,6 +22,7 @@ export default function EditEventModal({ event, onClose, onSuccess, resubmitToSt
         location: event.location || '',
         budget: event.budget || '',
     });
+    const [lastDay, setLastDay] = useState(istDayKey(event.end_date));
     const [editNotes, setEditNotes] = useState('');
     const [newDocuments, setNewDocuments] = useState<File[]>([]);
     const [loading, setLoading] = useState(false);
@@ -32,12 +34,20 @@ export default function EditEventModal({ event, onClose, onSuccess, resubmitToSt
             return;
         }
 
+        const firstDay = formData.date.slice(0, 10);
+        if (lastDay && firstDay && lastDay < firstDay) {
+            toast.error('The last day has to be on or after the first day.');
+            return;
+        }
+        const endDate = lastDay && firstDay && lastDay > firstDay ? eventEndFromDay(lastDay) : null;
+
         setLoading(true);
         try {
             const { data: { user } } = await supabase.auth.getUser();
 
             // Build edit history entry
             const changes: any = {};
+            if (istDayKey(endDate) !== istDayKey(event.end_date)) changes.end_date = { from: event.end_date || null, to: endDate };
             if (formData.title !== event.title) changes.title = { from: event.title, to: formData.title };
             if (formData.description !== event.description) changes.description = { from: event.description, to: formData.description };
             if (formData.date !== event.date) changes.date = { from: event.date, to: formData.date };
@@ -88,6 +98,7 @@ export default function EditEventModal({ event, onClose, onSuccess, resubmitToSt
                 .from('events')
                 .update({
                     ...formData,
+                    end_date: endDate,
                     edit_history: newHistory,
                     last_edited_by: user?.id,
                     last_edited_at: new Date().toISOString(),
@@ -152,14 +163,26 @@ export default function EditEventModal({ event, onClose, onSuccess, resubmitToSt
                         />
                     </div>
 
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">Date & Time</label>
-                        <input
-                            type="datetime-local"
-                            value={formData.date}
-                            onChange={(e) => setFormData({ ...formData, date: e.target.value })}
-                            className="w-full px-4 py-2 border border-gray-300 rounded-lg"
-                        />
+                    <div className="grid sm:grid-cols-2 gap-4">
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">First day and start time</label>
+                            <input
+                                type="datetime-local"
+                                value={formData.date}
+                                onChange={(e) => setFormData({ ...formData, date: e.target.value })}
+                                className="w-full px-4 py-2 border border-gray-300 rounded-lg"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">Last day (multi-day events)</label>
+                            <input
+                                type="date"
+                                value={lastDay}
+                                min={formData.date ? formData.date.slice(0, 10) : undefined}
+                                onChange={(e) => setLastDay(e.target.value)}
+                                className="w-full px-4 py-2 border border-gray-300 rounded-lg"
+                            />
+                        </div>
                     </div>
 
                     <div>
