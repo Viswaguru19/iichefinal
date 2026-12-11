@@ -6,6 +6,7 @@ import { X, Save } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { indexPortalDocument } from '@/lib/portal-document-index';
 import { eventEndFromDay, istDayKey } from '@/lib/portal-date';
+import EventDateTimeFields, { toLocalDateTimeValue } from '@/components/events/EventDateTimeFields';
 
 interface EditEventModalProps {
     event: any;
@@ -18,7 +19,7 @@ export default function EditEventModal({ event, onClose, onSuccess, resubmitToSt
     const [formData, setFormData] = useState({
         title: event.title || '',
         description: event.description || '',
-        date: event.date ? new Date(event.date).toISOString().slice(0, 16) : '',
+        date: toLocalDateTimeValue(event.date || event.event_date),
         location: event.location || '',
         budget: event.budget || '',
     });
@@ -40,6 +41,7 @@ export default function EditEventModal({ event, onClose, onSuccess, resubmitToSt
             return;
         }
         const endDate = lastDay && firstDay && lastDay > firstDay ? eventEndFromDay(lastDay) : null;
+        const when = formData.date ? new Date(formData.date).toISOString() : null;
 
         setLoading(true);
         try {
@@ -50,7 +52,7 @@ export default function EditEventModal({ event, onClose, onSuccess, resubmitToSt
             if (istDayKey(endDate) !== istDayKey(event.end_date)) changes.end_date = { from: event.end_date || null, to: endDate };
             if (formData.title !== event.title) changes.title = { from: event.title, to: formData.title };
             if (formData.description !== event.description) changes.description = { from: event.description, to: formData.description };
-            if (formData.date !== event.date) changes.date = { from: event.date, to: formData.date };
+            if (when !== (event.date ? new Date(event.date).toISOString() : null)) changes.date = { from: event.date, to: when };
             if (formData.location !== event.location) changes.location = { from: event.location, to: formData.location };
             if (formData.budget !== event.budget) changes.budget = { from: event.budget, to: formData.budget };
 
@@ -98,6 +100,8 @@ export default function EditEventModal({ event, onClose, onSuccess, resubmitToSt
                 .from('events')
                 .update({
                     ...formData,
+                    date: when,
+                    event_date: when,
                     end_date: endDate,
                     edit_history: newHistory,
                     last_edited_by: user?.id,
@@ -163,16 +167,13 @@ export default function EditEventModal({ event, onClose, onSuccess, resubmitToSt
                         />
                     </div>
 
-                    <div className="grid sm:grid-cols-2 gap-4">
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">First day and start time</label>
-                            <input
-                                type="datetime-local"
-                                value={formData.date}
-                                onChange={(e) => setFormData({ ...formData, date: e.target.value })}
-                                className="w-full px-4 py-2 border border-gray-300 rounded-lg"
-                            />
-                        </div>
+                    <div className="grid sm:grid-cols-3 gap-4">
+                        <EventDateTimeFields
+                            value={formData.date}
+                            onChange={(date) => setFormData({ ...formData, date })}
+                            inputClassName="w-full px-4 py-2 border border-gray-300 rounded-lg"
+                            labelClassName="block text-sm font-medium text-gray-700 mb-1"
+                        />
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-1">Last day (multi-day events)</label>
                             <input

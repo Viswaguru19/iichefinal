@@ -6,6 +6,7 @@ import { useRouter, useParams, useSearchParams } from 'next/navigation';
 import { Calendar, MapPin, CheckCircle, Clock, Edit, Check, X, Palette, ImageIcon, AlertCircle, Camera, ChevronLeft, ChevronRight, Users, QrCode, FileText, MessageSquare, Paperclip, ChevronDown, Mail, Link2, Copy } from 'lucide-react';
 import { LinkedText } from '@/components/LinkedText';
 import EventApprovalTrail from '@/components/events/EventApprovalTrail';
+import EventDateTimeFields from '@/components/events/EventDateTimeFields';
 import toast from 'react-hot-toast';
 import PageHeader from '@/components/PageHeader';
 import DashboardAtmosphere from '@/components/react-bits/DashboardAtmosphere';
@@ -1786,16 +1787,13 @@ export default function EventDetailPage() {
 
             {editingEventMeta ? (
               <div className="space-y-3 p-4 bg-indigo-50/60 rounded-xl border border-indigo-100">
-                <div className="grid sm:grid-cols-2 gap-3 max-w-2xl">
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">First day and start time</label>
-                    <input
-                      type="datetime-local"
-                      value={editEventDate}
-                      onChange={(e) => setEditEventDate(e.target.value)}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
-                    />
-                  </div>
+                <div className="grid sm:grid-cols-3 gap-3 max-w-3xl">
+                  <EventDateTimeFields
+                    value={editEventDate}
+                    onChange={setEditEventDate}
+                    inputClassName="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                    labelClassName="block text-xs font-semibold text-gray-600 mb-1"
+                  />
                   <div>
                     <label className="block text-xs font-semibold text-gray-600 mb-1">Last day (multi-day events)</label>
                     <input

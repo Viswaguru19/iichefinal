@@ -10,6 +10,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle, XCircle, Clock, Users, Crown, Edit, AlertTriangle, Ban, CalendarDays, Send, RotateCcw, Sparkles, ArrowLeft, Filter, Bell } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { formatEventDays, shiftedEventEnd } from '@/lib/portal-date';
+import EventDateTimeFields from '@/components/events/EventDateTimeFields';
 import EditEventModal from '@/components/proposals/EditEventModal';
 import RevokeModal from '@/components/proposals/RevokeModal';
 import EditHistoryView from '@/components/proposals/EditHistoryView';
@@ -714,7 +715,15 @@ function ProposalsPageClient() {
             <motion.div initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9, y: 20 }} className="bg-white rounded-2xl p-6 max-w-md w-full shadow-2xl">
               <h2 className="text-xl font-bold text-gray-900 mb-2">Change Date</h2>
               <p className="text-sm text-gray-500 mb-4">Update date for &quot;{selectedProposal?.title}&quot;</p>
-              <input type="datetime-local" value={newDate} onChange={(e) => setNewDate(e.target.value)} className="w-full px-4 py-3 border border-gray-200 rounded-xl mb-3 focus:ring-2 focus:ring-amber-500 focus:border-transparent" />
+              <div className="grid grid-cols-2 gap-3 mb-3">
+                <EventDateTimeFields
+                  value={newDate}
+                  onChange={setNewDate}
+                  dateLabel="New date"
+                  inputClassName="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-amber-500 focus:border-transparent"
+                  labelClassName="block text-xs font-semibold text-gray-600 mb-1"
+                />
+              </div>
               <textarea value={dateReason} onChange={(e) => setDateReason(e.target.value)} rows={2} className="w-full px-4 py-3 border border-gray-200 rounded-xl mb-4 focus:ring-2 focus:ring-amber-500 focus:border-transparent" placeholder="Reason (optional)" />
               <div className="flex gap-3">
                 <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} onClick={handleChangeDate} disabled={loading || !newDate} className="flex-1 btn-gradient-amber px-4 py-2.5 rounded-xl font-semibold disabled:opacity-50">{loading ? 'Updating...' : 'Update Date'}</motion.button>
