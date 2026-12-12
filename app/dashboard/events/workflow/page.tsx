@@ -15,6 +15,7 @@ import { formatPortalDate } from '@/lib/portal-date';
 import {
   normalizeProposalThresholds,
   executiveRoleCountsForProposalEc,
+  officeBearerApproverLabel,
   proposalEcSatisfied,
   proposalEcProgress,
   PROPOSAL_STAGE,
@@ -276,7 +277,7 @@ export default function EventWorkflowPage() {
             <span className="px-2 py-1 rounded-full bg-amber-100 text-amber-700">Executive</span>
             <span>→</span>
             <span className="px-2 py-1 rounded-full bg-blue-100 text-blue-700">
-              Office bearers ({proposalThresholds.proposal_ec_approval === 'tiered_pair' ? 'sec. + joint' : 'any 1 sec.'})
+              Office bearers ({officeBearerApproverLabel(proposalThresholds.proposal_ec_approval)})
             </span>
             <span>→</span>
             <span className="px-2 py-1 rounded-full bg-emerald-100 text-emerald-700">Faculty</span>

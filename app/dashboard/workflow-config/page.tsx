@@ -14,7 +14,7 @@ import {
 export default function WorkflowConfigPage() {
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [proposalEcApproval, setProposalEcApproval] = useState<ProposalEcApprovalMode>('any_one_secretariat');
+  const [proposalEcApproval, setProposalEcApproval] = useState<ProposalEcApprovalMode>('president_or_vp');
 
   const supabase = createClient();
   const router = useRouter();
@@ -110,16 +110,18 @@ export default function WorkflowConfigPage() {
           <div>
             <h2 className="text-lg font-bold text-gray-900 mb-1">Office bearer approval for proposals</h2>
             <p className="text-sm text-gray-600 mb-3">
-              Only these executive roles count: Secretary, Associate Secretary, Joint Secretary, Associate Joint Secretary.
-              Treasurer and other office bearer roles do not count toward this step.
+              Choose which office bearers sign this step. Treasurer and other office bearer roles are never counted.
             </p>
             <select
               value={proposalEcApproval}
               onChange={(e) => setProposalEcApproval(e.target.value as ProposalEcApprovalMode)}
               className="w-full px-4 py-2 border border-gray-300 rounded-lg"
             >
+              <option value="president_or_vp">
+                The President or the Vice President
+              </option>
               <option value="any_one_secretariat">
-                Any one approval from the four roles above
+                Any one of Secretary, Associate Secretary, Joint Secretary, Associate Joint Secretary
               </option>
               <option value="tiered_pair">
                 One from Secretary or Associate Secretary, and one from Joint Secretary or Associate Joint Secretary

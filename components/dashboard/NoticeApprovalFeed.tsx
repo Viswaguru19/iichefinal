@@ -66,7 +66,7 @@ export default function NoticeApprovalFeed({ onCount }: { onCount?: (count: numb
   const [reviewTarget, setReviewTarget] = useState<'cohead' | 'head' | 'ec'>('head');
   const [thresholds, setThresholds] = useState<NormalizedProposalThresholds>({
     proposal_head_approval: 'single_head',
-    proposal_ec_approval: 'any_one_secretariat',
+    proposal_ec_approval: 'president_or_vp',
   });
 
   const load = useCallback(async () => {
@@ -101,12 +101,12 @@ export default function NoticeApprovalFeed({ onCount }: { onCount?: (count: numb
       .limit(8);
 
     const visible = ((rows || []) as ProposalRow[]).filter((row) => {
+      if (row.status === 'pending_ec_approval') {
+        return isOffice && executiveRoleCountsForProposalEc(profile?.executive_role, rules.proposal_ec_approval);
+      }
       if (isFaculty) return true;
       if (row.status === 'pending_faculty_approval') return false;
       if (isAdmin) return true;
-      if (row.status === 'pending_ec_approval' && isOffice) {
-        return executiveRoleCountsForProposalEc(profile?.executive_role, rules.proposal_ec_approval);
-      }
       if (row.status === 'pending_head_approval' || row.status === 'pending_second_head_approval') {
         return !!row.committee_id && headCommittees.has(row.committee_id);
       }

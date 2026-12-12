@@ -5,6 +5,7 @@ import { notifyEC, notifyCommitteeHeads, notifyFaculty } from '@/lib/portal-noti
 import { isPortalAdmin } from '@/lib/permissions';
 import {
   executiveRoleCountsForProposalEc,
+  officeBearerApproverLabel,
   initialProposalStatus,
   normalizeProposalThresholds,
   proposalEcSatisfied,
@@ -1609,8 +1610,8 @@ export async function approveProposal(ctx: IicheAiToolCtx, args: Record<string, 
   }
 
   if (event.status === 'pending_ec_approval') {
-    if (!isFaculty && !isAdmin && !executiveRoleCountsForProposalEc(executiveRole, t.proposal_ec_approval)) {
-      return `${go} "${event.title}" is waiting for the Secretary, Associate Secretary, Joint Secretary or Associate Joint Secretary.`;
+    if (!executiveRoleCountsForProposalEc(executiveRole, t.proposal_ec_approval)) {
+      return `${go} "${event.title}" is waiting for the ${officeBearerApproverLabel(t.proposal_ec_approval)}.`;
     }
     await ctx.supabase.from('ec_approvals').upsert({
       event_id: event.id,

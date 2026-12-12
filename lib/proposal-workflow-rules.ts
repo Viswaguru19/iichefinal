@@ -57,8 +57,9 @@ export type ProposalHeadApprovalMode = 'single_head' | 'two_heads';
 export const EC_SECRETARY_TIER = ['secretary', 'associate_secretary'] as const;
 export const EC_JOINT_TIER = ['joint_secretary', 'associate_joint_secretary'] as const;
 export const EC_ANY_ONE_ROLES = [...EC_SECRETARY_TIER, ...EC_JOINT_TIER] as const;
+export const EC_PRESIDENT_ROLES = ['president', 'vice_president'] as const;
 
-export type ProposalEcApprovalMode = 'any_one_secretariat' | 'tiered_pair';
+export type ProposalEcApprovalMode = 'president_or_vp' | 'any_one_secretariat' | 'tiered_pair';
 
 export type NormalizedProposalThresholds = {
   proposal_head_approval: ProposalHeadApprovalMode;
@@ -71,13 +72,20 @@ export function normalizeProposalThresholds(raw: Record<string, unknown> | null 
   const head: ProposalHeadApprovalMode = 'single_head';
 
   let ec = r.proposal_ec_approval as ProposalEcApprovalMode | undefined;
-  if (ec !== 'any_one_secretariat' && ec !== 'tiered_pair') {
+  if (ec !== 'president_or_vp' && ec !== 'any_one_secretariat' && ec !== 'tiered_pair') {
     const legacy = r.ec_approval_mode as string | undefined;
     if (legacy === 'one_from_each_tier') ec = 'tiered_pair';
-    else ec = 'any_one_secretariat';
+    else ec = 'president_or_vp';
   }
 
   return { proposal_head_approval: head, proposal_ec_approval: ec };
+}
+
+/** Roles where any single approval completes the office bearer step. */
+function singleApproverRoles(mode: ProposalEcApprovalMode): readonly string[] | null {
+  if (mode === 'president_or_vp') return EC_PRESIDENT_ROLES;
+  if (mode === 'any_one_secretariat') return EC_ANY_ONE_ROLES;
+  return null;
 }
 
 export function executiveRoleCountsForProposalEc(
@@ -85,9 +93,8 @@ export function executiveRoleCountsForProposalEc(
   mode: ProposalEcApprovalMode,
 ): boolean {
   if (!executiveRole) return false;
-  if (mode === 'any_one_secretariat') {
-    return (EC_ANY_ONE_ROLES as readonly string[]).includes(executiveRole);
-  }
+  const single = singleApproverRoles(mode);
+  if (single) return single.includes(executiveRole);
   return (
     (EC_SECRETARY_TIER as readonly string[]).includes(executiveRole) ||
     (EC_JOINT_TIER as readonly string[]).includes(executiveRole)
@@ -100,20 +107,16 @@ export type EcApprovalRow = {
 };
 
 export function proposalEcSatisfied(mode: ProposalEcApprovalMode, approvals: EcApprovalRow[]): boolean {
-  const list = approvals.filter((a) => a.approved === true);
-  if (mode === 'any_one_secretariat') {
-    return list.some((a) => (EC_ANY_ONE_ROLES as readonly string[]).includes(a.profiles?.executive_role || ''));
-  }
-  const hasSec = list.some((a) => (EC_SECRETARY_TIER as readonly string[]).includes(a.profiles?.executive_role || ''));
-  const hasJoint = list.some((a) => (EC_JOINT_TIER as readonly string[]).includes(a.profiles?.executive_role || ''));
-  return hasSec && hasJoint;
+  const { done, total } = proposalEcProgress(mode, approvals);
+  return done >= total;
 }
 
 /** Progress for UI: satisfied slots / required slots */
 export function proposalEcProgress(mode: ProposalEcApprovalMode, approvals: EcApprovalRow[]): { done: number; total: number } {
   const list = approvals.filter((a) => a.approved === true);
-  if (mode === 'any_one_secretariat') {
-    const ok = list.some((a) => (EC_ANY_ONE_ROLES as readonly string[]).includes(a.profiles?.executive_role || ''));
+  const single = singleApproverRoles(mode);
+  if (single) {
+    const ok = list.some((a) => single.includes(a.profiles?.executive_role || ''));
     return { done: ok ? 1 : 0, total: 1 };
   }
   const hasSec = list.some((a) => (EC_SECRETARY_TIER as readonly string[]).includes(a.profiles?.executive_role || ''));
@@ -121,12 +124,21 @@ export function proposalEcProgress(mode: ProposalEcApprovalMode, approvals: EcAp
   return { done: (hasSec ? 1 : 0) + (hasJoint ? 1 : 0), total: 2 };
 }
 
+/** Short wording for who signs the office bearer step. */
+export function officeBearerApproverLabel(mode: ProposalEcApprovalMode): string {
+  if (mode === 'president_or_vp') return 'President or Vice President';
+  if (mode === 'tiered_pair') return 'sec. + joint sec.';
+  return 'any one sec./joint sec.';
+}
+
 export function describeProposalThresholds(c: NormalizedProposalThresholds): { head: string; ec: string } {
   return {
     head: 'An executive of the wing approves and sends it to the office bearers',
     ec:
-      c.proposal_ec_approval === 'tiered_pair'
-        ? 'Office bearers: one approver from Secretary / Associate Secretary and one from Joint / Associate Joint Secretary'
-        : 'Office bearers: any one approval from Secretary, Associate Secretary, Joint Secretary, or Associate Joint Secretary',
+      c.proposal_ec_approval === 'president_or_vp'
+        ? 'Office bearers: approval from the President or the Vice President'
+        : c.proposal_ec_approval === 'tiered_pair'
+          ? 'Office bearers: one approver from Secretary / Associate Secretary and one from Joint / Associate Joint Secretary'
+          : 'Office bearers: any one approval from Secretary, Associate Secretary, Joint Secretary, or Associate Joint Secretary',
   };
 }

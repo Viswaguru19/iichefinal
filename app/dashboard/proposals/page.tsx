@@ -7,7 +7,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import PageHeader from '@/components/PageHeader';
 import DashboardAtmosphere from '@/components/react-bits/DashboardAtmosphere';
 import { motion, AnimatePresence } from 'framer-motion';
-import { CheckCircle, XCircle, Clock, Users, Crown, Edit, AlertTriangle, Ban, CalendarDays, Send, RotateCcw, Sparkles, ArrowLeft, Filter, Bell } from 'lucide-react';
+import { CheckCircle, XCircle, Clock, Users, Crown, Edit, AlertTriangle, Ban, CalendarDays, Send, RotateCcw, Sparkles, ArrowLeft, Filter, Bell, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { formatEventDays, shiftedEventEnd } from '@/lib/portal-date';
 import EventDateTimeFields from '@/components/events/EventDateTimeFields';
@@ -18,6 +18,7 @@ import ReminderButton from '@/components/ReminderButton';
 import {
   normalizeProposalThresholds,
   proposalStepsFor,
+  officeBearerApproverLabel,
   executiveRoleCountsForProposalEc,
   proposalEcSatisfied,
   proposalEcProgress,
@@ -215,12 +216,10 @@ function ProposalsPageClient() {
       const { data: { user } } = await supabase.auth.getUser();
       const t = await fetchProposalThresholds();
       const er = userProfile?.executive_role;
-      if (!isFaculty && !isAdmin) {
-        if (!executiveRoleCountsForProposalEc(er, t.proposal_ec_approval)) {
-          toast.error('Only the Secretary, Associate Secretary, Joint Secretary or Associate Joint Secretary can approve at the office bearers step.');
-          setLoading(false);
-          return;
-        }
+      if (!executiveRoleCountsForProposalEc(er, t.proposal_ec_approval)) {
+        toast.error(`Only the ${officeBearerApproverLabel(t.proposal_ec_approval)} can approve at the office bearers step.`);
+        setLoading(false);
+        return;
       }
       await supabase.from('ec_approvals').upsert({
         event_id: proposalId,
@@ -285,6 +284,18 @@ function ProposalsPageClient() {
       toast.success('Event cancelled'); setShowCancelModal(false); setSelectedProposal(null); setCancelReason(''); loadProposals();
     } catch (e: any) { toast.error(e.message); } finally { setLoading(false); }
   }
+  async function handleDeleteProposal(proposal: any) {
+    if (!window.confirm(`Delete "${proposal.title}"? This removes the proposal and everything attached to it.`)) return;
+    setLoading(true);
+    try {
+      const { data, error } = await supabase.rpc('delete_unapproved_proposal', { p_event_id: proposal.id });
+      if (error) throw error;
+      const result = data as { ok?: boolean; error?: string } | null;
+      if (!result?.ok) throw new Error(result?.error || 'Could not delete the proposal');
+      toast.success('Proposal deleted');
+      loadProposals();
+    } catch (e: any) { toast.error(e.message); } finally { setLoading(false); }
+  }
   async function handleChangeDate() {
     if (!selectedProposal || !newDate) { toast.error('Select a date'); return; }
     setLoading(true);
@@ -345,7 +356,6 @@ function ProposalsPageClient() {
   const canApproveAsEC = (p: any) => {
     if (p.status === 'rejected_by_head') return isFaculty || isAdmin || isEC;
     if (p.status !== 'pending_ec_approval') return false;
-    if (isFaculty || isAdmin) return true;
     if (!isEC) return false;
     return executiveRoleCountsForProposalEc(userProfile?.executive_role, proposalThresholds.proposal_ec_approval);
   };
@@ -354,6 +364,9 @@ function ProposalsPageClient() {
     return isFaculty || isAdmin || isEC;
   };
   const canApproveAsFaculty = (p: any) => isFaculty && p.status === 'pending_faculty_approval';
+  const canDeleteProposal = (p: any) =>
+    isEC &&
+    ['draft', 'review_by_cohead', 'pending_head_approval', 'pending_second_head_approval', 'pending_ec_approval', 'pending_faculty_approval', 'rejected_by_head', 'cancelled'].includes(p.status);
   const canResubmitOwn = (p: any) => {
     const mine = p.proposed_by === userProfile?.id || p.created_by === userProfile?.id;
     return mine && ['rejected_by_head', 'cancelled'].includes(p.status);
@@ -495,9 +508,7 @@ function ProposalsPageClient() {
                         <Users className="w-4 h-4 text-indigo-500" />
                         <span className="font-semibold text-indigo-800 text-sm">
                           Office bearers: {ecProg.done}/{ecProg.total}
-                          {proposalThresholds.proposal_ec_approval === 'tiered_pair'
-                            ? ' (need sec. tier + joint tier)'
-                            : ' (any one sec./joint sec. role)'}
+                          {` (${officeBearerApproverLabel(proposalThresholds.proposal_ec_approval)})`}
                         </span>
                       </div>
                       <div className="w-full bg-indigo-100 rounded-full h-2 overflow-hidden">
@@ -544,7 +555,7 @@ function ProposalsPageClient() {
                               : step === 'officeBearers'
                                 ? {
                                     done: ecProg.total > 0 && ecProg.done >= ecProg.total,
-                                    label: `Office bearers (${ecProg.done}/${ecProg.total} slots${proposalThresholds.proposal_ec_approval === 'tiered_pair' ? ', sec. + joint' : ''})`,
+                                    label: `Office bearers (${ecProg.done}/${ecProg.total} slots, ${officeBearerApproverLabel(proposalThresholds.proposal_ec_approval)})`,
                                     value: ecNames,
                                     color: 'from-blue-400 to-indigo-500',
                                   }
@@ -640,6 +651,9 @@ function ProposalsPageClient() {
                     )}
                     {canCancelEvent(proposal) && (
                       <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={() => { setSelectedProposal(proposal); setShowCancelModal(true); }} disabled={loading} className="bg-gradient-to-r from-red-400 to-rose-500 hover:from-red-500 hover:to-rose-600 text-white px-3 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 disabled:opacity-50 transition-all shadow-sm"><Ban className="w-4 h-4" /> Cancel</motion.button>
+                    )}
+                    {canDeleteProposal(proposal) && (
+                      <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={() => handleDeleteProposal(proposal)} disabled={loading} className="bg-white border border-red-200 text-red-600 hover:bg-red-50 px-3 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 disabled:opacity-50 transition-all"><Trash2 className="w-4 h-4" /> Delete</motion.button>
                     )}
                     {canChangeDate(proposal) && (
                       <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={() => { setSelectedProposal(proposal); setNewDate(''); setShowDateModal(true); }} disabled={loading} className="btn-gradient-amber px-3 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 disabled:opacity-50"><CalendarDays className="w-4 h-4" /> Date</motion.button>
