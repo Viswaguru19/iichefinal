@@ -8,6 +8,7 @@ import { canEditOtherMemberProfiles } from '@/lib/member-profile-edit';
 import { chapterHeaderName, portalRoleBadges } from '@/lib/chapter';
 import { isCurrentOfficePost } from '@/lib/user-approval';
 import { summarizeEventParticipantCounts } from '@/lib/event-participant-groups';
+import { getKickoffSiteUrl } from '@/lib/kickoff';
 import DashboardNav from '@/components/dashboard/DashboardNav';
 import AnimatedDashboardCard from '@/components/dashboard/AnimatedDashboardCard';
 import AnimatedSection from '@/components/dashboard/AnimatedSection';
@@ -155,13 +156,19 @@ export default async function DashboardPage() {
   // Skip expensive per-group unread counts on dashboard — DMs only keeps first paint fast
   const chatUnreadBadgeTotal = unreadDmCount;
 
-  // Check if user can manage kickoff (admin OR Social & Environmental Committee head/co-head)
+  // Check if user can manage kickoff (admin OR Social & Environmental Committee head/co-head) or is a Kickoff referee
   const canEditMemberProfiles = canEditOtherMemberProfiles(profile, userMemberships);
   const canManageKickoff = isAdmin || (
     userCommittee &&
     (userCommittee as any).committees?.name === 'Social and Environmental Committee' &&
     ((userCommittee as any).position === 'head' || (userCommittee as any).position === 'co_head')
   );
+  const { data: refereeRow } = await (supabase as any)
+    .from('kickoff_referees')
+    .select('user_id')
+    .eq('user_id', user.id)
+    .maybeSingle();
+  const isKickoffReferee = Boolean(refereeRow?.user_id);
 
   const eventIds = (eventProposals || []).map((e: any) => e.id);
   const approverIds = [...new Set(
@@ -431,12 +438,12 @@ export default async function DashboardPage() {
               iconColor="purple-600"
               index={6}
             />
-            {!isStudent && canManageKickoff && (
+            {((!isStudent && canManageKickoff) || isKickoffReferee) && (
               <AnimatedDashboardCard
                 href="/dashboard/kickoff"
                 iconName="Trophy"
-                title="Kickoff Control"
-                description="Manage tournament and live scores"
+                title={canManageKickoff ? 'Kickoff Control' : 'Kickoff Referee'}
+                description={canManageKickoff ? 'Manage tournament and live scores' : 'Confirm squads and run live match timer'}
                 gradient
                 gradientFrom="green-600"
                 gradientTo="green-700"
@@ -468,10 +475,10 @@ export default async function DashboardPage() {
               index={4}
             />
             <AnimatedDashboardCard
-              href="/kickoff/schedule"
+              href={getKickoffSiteUrl()}
               iconName="Trophy"
-              title="Kickoff Schedule"
-              description="View live scores and fixtures"
+              title="Kickoff"
+              description="Live scores, teams, lineups & points table"
               iconColor="yellow-600"
               index={5}
             />

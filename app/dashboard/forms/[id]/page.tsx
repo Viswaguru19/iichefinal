@@ -9,6 +9,7 @@ import { ArrowLeft, Share2, Check, Lock, AlertTriangle, Upload, ExternalLink, Sh
 import { EXACT_TWO_HINT, LIMITED_CHOICE_HINT, isValidRollNo, isLimitedChoiceField, isLimitedChoiceFull, limitedChoiceSeatsLabel, rollCountFromValidation, excludedRollsFromValidation, optionMaxFromValidation } from '@/lib/form-field-types';
 import { isFieldAsked } from '@/lib/form-conditions';
 import SearchableRollSelect from '@/components/forms/SearchableRollSelect';
+import EmailOtpGate from '@/components/forms/EmailOtpGate';
 import SearchableParticipantSelect, {
   type FeedbackRosterPerson,
 } from '@/components/forms/SearchableParticipantSelect';
@@ -137,6 +138,13 @@ export default function FormSubmitPage() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch only when the form changes
   }, [formId, form?.form_type]);
+
+  // Email verification by one-time code (forms with settings.require_email_otp).
+  const needsEmailOtp = form?.settings?.require_email_otp === true && !isTestMode;
+  const otpBlocked = needsEmailOtp && !user;
+  const verifiedEmail: string = needsEmailOtp && user?.email ? String(user.email) : '';
+  const otpEmailFieldId = needsEmailOtp ? pickEmailField(fields)?.id : undefined;
+  const isLockedEmailField = (fieldId: string) => Boolean(verifiedEmail) && fieldId === otpEmailFieldId;
 
   useEffect(() => {
     if (!formId) {
@@ -398,6 +406,12 @@ export default function FormSubmitPage() {
         if (Object.keys(prefill).length > 0) {
           setAnswers((prev) => ({ ...prev, ...prefill }));
         }
+      }
+
+      // Forms that verify the email with a one-time code: the verified address fills the email field.
+      if (settings.require_email_otp === true && authUser.email) {
+        const otpEmailField = pickEmailField(formFields);
+        if (otpEmailField) setAnswers((prev) => ({ ...prev, [otpEmailField.id]: authUser.email }));
       }
 
       if (!closed && formData.form_type === 'event_registration' && formData.event_id) {
@@ -1009,7 +1023,28 @@ export default function FormSubmitPage() {
         </motion.div>
 
         {/* Fields */}
-        {visibleFields.length === 0 ? (
+        {otpBlocked ? (
+          <EmailOtpGate
+            onVerified={async (verified) => {
+              setUser(verified);
+              const emailField = pickEmailField(fields);
+              if (emailField && verified.email) {
+                setAnswers((prev) => ({ ...prev, [emailField.id]: verified.email }));
+              }
+              const { data: prior } = await supabase
+                .from('form_responses')
+                .select('id')
+                .eq('form_id', formId)
+                .eq('user_id', verified.id)
+                .eq('is_test', false)
+                .limit(1);
+              if (prior && prior.length > 0) {
+                setFormClosed(true);
+                setClosedReason('This email has already registered. Log in on the Kick Off website to open your team dashboard.');
+              }
+            }}
+          />
+        ) : visibleFields.length === 0 ? (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="premium-panel rounded-3xl p-12 text-center">
             <p className="text-gray-400">
               {formPages.length > 1 ? 'This page has no questions yet.' : 'This form has no questions yet.'}
@@ -1017,6 +1052,27 @@ export default function FormSubmitPage() {
           </motion.div>
         ) : (
           <div className="space-y-1">
+            {verifiedEmail && (
+              <div className="mb-3 flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+                <Check className="h-4 w-4 shrink-0" />
+                <span className="min-w-0 flex-1 truncate">
+                  Email verified: <span className="font-semibold">{verifiedEmail}</span>
+                </span>
+                {!profile && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await supabase.auth.signOut();
+                      setUser(null);
+                      setAnswers({});
+                    }}
+                    className="shrink-0 font-semibold text-emerald-700 underline-offset-2 hover:underline"
+                  >
+                    Use a different email
+                  </button>
+                )}
+              </div>
+            )}
             {visibleFields.map((field, i) => (
               <motion.div
                 key={field.id}
@@ -1059,7 +1115,8 @@ export default function FormSubmitPage() {
                 )}
                 {field.field_type === 'text' && !isFeedbackNameField(field, form?.form_type) && !isFeedbackRollField(field, form?.form_type) && (
                   <input type="text" value={answers[field.id] || ''} onChange={e => updateAnswer(field.id, e.target.value)} placeholder="Your answer" maxLength={field.validation?.maxLength}
-                    className="w-full border-b-2 border-gray-200 focus:border-indigo-500 outline-none py-2 text-gray-800 bg-transparent transition-colors placeholder-gray-300" />
+                    readOnly={isLockedEmailField(field.id)}
+                    className={`w-full border-b-2 border-gray-200 focus:border-indigo-500 outline-none py-2 text-gray-800 bg-transparent transition-colors placeholder-gray-300 ${isLockedEmailField(field.id) ? 'cursor-not-allowed text-gray-500' : ''}`} />
                 )}
                 {field.field_type === 'textarea' && (
                   <textarea value={answers[field.id] || ''} onChange={e => updateAnswer(field.id, e.target.value)} placeholder="Your answer" rows={4} maxLength={field.validation?.maxLength}
@@ -1067,7 +1124,8 @@ export default function FormSubmitPage() {
                 )}
                 {field.field_type === 'email' && (
                   <input type="email" value={answers[field.id] || ''} onChange={e => updateAnswer(field.id, e.target.value)} placeholder="email@example.com"
-                    className="w-full border-b-2 border-gray-200 focus:border-indigo-500 outline-none py-2 text-gray-800 bg-transparent transition-colors placeholder-gray-300" />
+                    readOnly={isLockedEmailField(field.id)}
+                    className={`w-full border-b-2 border-gray-200 focus:border-indigo-500 outline-none py-2 text-gray-800 bg-transparent transition-colors placeholder-gray-300 ${isLockedEmailField(field.id) ? 'cursor-not-allowed text-gray-500' : ''}`} />
                 )}
                 {field.field_type === 'number' && (
                   <input type="number" value={answers[field.id] || ''} onChange={e => updateAnswer(field.id, e.target.value ? Number(e.target.value) : '')} placeholder="0"
