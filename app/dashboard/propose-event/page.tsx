@@ -81,12 +81,13 @@ export default function ProposeEventPage() {
       // determine which committee the user belongs to - we only care about the
       // first non-executive committee they are a member of. the old workflow
       // used event_proposals but builds the new system directly on `events`.
-      const { data: membership } = await supabase
+      const { data: memberships } = await supabase
         .from('committee_members')
         .select('committee_id, position')
         .eq('user_id', user.id)
-        .neq('committee_id', '00000000-0000-0000-0000-000000000001')
-        .single();
+        .neq('committee_id', '00000000-0000-0000-0000-000000000001');
+      const membership =
+        (memberships || []).find((m: any) => m.position === 'head') ?? (memberships || [])[0] ?? null;
 
       const { data: profile } = await supabase
         .from('profiles')
@@ -144,30 +145,34 @@ export default function ProposeEventPage() {
             metadata: { kind: 'event_proposal', event_title: inserted.title },
           });
         }
-        if (initialStatus === PROPOSAL_STAGE.executive && inserted.committee_id) {
-          await notifyCommitteeHeads(supabase, inserted.committee_id, {
-            type: 'proposal',
-            title: 'New event proposal',
-            message: `"${inserted.title}" was submitted and needs executive approval.`,
-            link: `/dashboard/proposals`,
-            related_id: inserted.id,
-          }, ['head']);
-        } else if (initialStatus === PROPOSAL_STAGE.officeBearers) {
-          await notifyEC(supabase, {
-            type: 'proposal',
-            title: 'New event proposal',
-            message: `"${inserted.title}" was submitted and needs office bearer approval.`,
-            link: `/dashboard/proposals`,
-            related_id: inserted.id,
-          });
-        } else if (initialStatus === PROPOSAL_STAGE.faculty) {
-          await notifyFaculty(supabase, {
-            type: 'proposal',
-            title: 'New event proposal',
-            message: `"${inserted.title}" needs faculty approval.`,
-            link: `/dashboard/proposals`,
-            related_id: inserted.id,
-          });
+        try {
+          if (initialStatus === PROPOSAL_STAGE.executive && inserted.committee_id) {
+            await notifyCommitteeHeads(supabase, inserted.committee_id, {
+              type: 'proposal',
+              title: 'New event proposal',
+              message: `"${inserted.title}" was submitted and needs executive approval.`,
+              link: `/dashboard/proposals`,
+              related_id: inserted.id,
+            }, ['head']);
+          } else if (initialStatus === PROPOSAL_STAGE.officeBearers) {
+            await notifyEC(supabase, {
+              type: 'proposal',
+              title: 'New event proposal',
+              message: `"${inserted.title}" was submitted and needs office bearer approval.`,
+              link: `/dashboard/proposals`,
+              related_id: inserted.id,
+            });
+          } else if (initialStatus === PROPOSAL_STAGE.faculty) {
+            await notifyFaculty(supabase, {
+              type: 'proposal',
+              title: 'New event proposal',
+              message: `"${inserted.title}" needs faculty approval.`,
+              link: `/dashboard/proposals`,
+              related_id: inserted.id,
+            });
+          }
+        } catch (notifyErr) {
+          console.warn('[propose-event] approver notification failed:', notifyErr);
         }
       }
 

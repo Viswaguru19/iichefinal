@@ -5,6 +5,7 @@ const root = path.resolve(__dirname);
 
 export default defineConfig({
     root,
+    oxc: { jsx: { runtime: 'automatic' } },
     test: {
         environment: 'node',
         globals: true,

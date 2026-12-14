@@ -51,6 +51,11 @@ export function proposalStepsFor(proposer: Proposer, committeeId: string | null 
   return [];
 }
 
+/** Office-bearer proposals count the proposer as the office-bearer approval. */
+export function proposedByOfficeBearer(proposer: Proposer): boolean {
+  return !!proposer?.executive_role && !proposer?.is_faculty;
+}
+
 export type ProposalHeadApprovalMode = 'single_head' | 'two_heads';
 
 /** EC secretariat roles that count toward proposal EC approval */

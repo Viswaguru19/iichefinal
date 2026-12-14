@@ -18,6 +18,7 @@ import ReminderButton from '@/components/ReminderButton';
 import {
   normalizeProposalThresholds,
   proposalStepsFor,
+  proposedByOfficeBearer,
   officeBearerApproverLabel,
   executiveRoleCountsForProposalEc,
   proposalEcSatisfied,
@@ -436,9 +437,11 @@ function ProposalsPageClient() {
               const ecPct = ecProg.total > 0 ? (ecProg.done / ecProg.total) * 100 : 0;
               const grad = STATUS_GRADIENTS[proposal.status] || 'from-gray-400 to-gray-500';
               const required = proposal.proposer ? proposalStepsFor(proposal.proposer, proposal.committee_id) : [];
+              const officeBearerProposed = proposedByOfficeBearer(proposal.proposer) && approvedRows.length === 0;
               const trailSteps = (['executive', 'officeBearers', 'faculty'] as const).filter(
                 (step) =>
                   required.includes(step) ||
+                  (step === 'officeBearers' && officeBearerProposed) ||
                   (step === 'executive' && !!proposal.head_approved_by) ||
                   (step === 'officeBearers' && approvedRows.length > 0) ||
                   (step === 'faculty' && !!proposal.faculty_approved_by),
@@ -552,6 +555,13 @@ function ProposalsPageClient() {
                                   value: approverName(proposal.head_approved_by, proposal.head_approver),
                                   color: 'from-amber-400 to-orange-500',
                                 }
+                              : step === 'officeBearers' && officeBearerProposed
+                                ? {
+                                    done: true,
+                                    label: 'Office bearers:',
+                                    value: proposal.proposer?.name || '',
+                                    color: 'from-blue-400 to-indigo-500',
+                                  }
                               : step === 'officeBearers'
                                 ? {
                                     done: ecProg.total > 0 && ecProg.done >= ecProg.total,
@@ -576,7 +586,7 @@ function ProposalsPageClient() {
                               )}
                               <span className={row.done ? 'text-gray-600' : 'text-gray-400'}>
                                 <span className={row.done ? 'font-medium text-gray-700' : 'font-medium'}>{row.label}</span>
-                                {row.value ? ` ${step === 'officeBearers' ? '— ' : ''}${row.value}` : ''}
+                                {row.value ? ` ${step === 'officeBearers' && !officeBearerProposed ? '— ' : ''}${row.value}` : ''}
                               </span>
                             </div>
                           );
