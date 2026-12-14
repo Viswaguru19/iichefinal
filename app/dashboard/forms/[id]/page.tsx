@@ -139,6 +139,11 @@ export default function FormSubmitPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch only when the form changes
   }, [formId, form?.form_type]);
 
+  // A Password question creates the responder's login (forms with settings.require_account). People who are
+  // already signed in don't need one; the password itself is never stored in the response.
+  const hidePasswordField = (f: { field_type: string }) => f.field_type === 'password' && Boolean(user);
+  const [showPassword, setShowPassword] = useState(false);
+
   // Email verification by one-time code (forms with settings.require_email_otp).
   const needsEmailOtp = form?.settings?.require_email_otp === true && !isTestMode;
   const otpBlocked = needsEmailOtp && !user;
@@ -524,9 +529,14 @@ export default function FormSubmitPage() {
     const newErrors: Record<string, string> = {};
     const pages = normalizeFormPages(form?.settings, fields);
     const pageFields = fieldsOnPage(fields, resolveFormPage(pages, currentPageId), pages)
-      .filter((field) => isFieldAsked(field, fields, answers));
+      .filter((field) => isFieldAsked(field, fields, answers))
+      .filter((field) => !hidePasswordField(field));
     for (const field of pageFields) {
       const val = answers[field.id];
+      if (field.field_type === 'password') {
+        if (!val || String(val).length < 8) newErrors[field.id] = 'Choose a password of at least 8 characters';
+        continue;
+      }
       if (field.field_type === 'checkbox_exact_2') {
         const selected = Array.isArray(val) ? val : [];
         if (selected.length !== 2) {
@@ -593,8 +603,14 @@ export default function FormSubmitPage() {
     const pageFields = fieldsOnPage(fields, currentPage, pages)
       .filter((field) => isFieldAsked(field, fields, answers));
     const responses: Record<string, any> = { [FORM_PAGES_META_KEY]: [currentPage.id] };
+    let accountPassword = '';
     for (const field of pageFields) {
       const val = answers[field.id];
+      if (field.field_type === 'password') {
+        // Never store the password with the response; it only becomes the login below.
+        accountPassword = typeof val === 'string' ? val : '';
+        continue;
+      }
       if (field.field_type === 'file' && val instanceof File) {
         const ext = val.name.split('.').pop();
         const path = `form-uploads/${params.id}/${user?.id || 'anon'}/${Date.now()}.${ext}`;
@@ -619,6 +635,35 @@ export default function FormSubmitPage() {
       typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('source') : null;
     const registrationSource =
       srcParam === 'onsite' || srcParam === 'on_site' || srcParam === 'qr' ? 'on_site' : 'advance';
+
+    // Forms with a Password question: create (or sign in to) the responder's login before paying/submitting.
+    if (!submittingAsTest && accountPassword && !user) {
+      const accountEmail = emailVal ? String(emailVal).trim().toLowerCase() : '';
+      if (!accountEmail) {
+        toast.error('Enter your email so we can create your login.');
+        setSubmitting(false);
+        return;
+      }
+      try {
+        let signIn = await supabase.auth.signInWithPassword({ email: accountEmail, password: accountPassword });
+        if (signIn.error) {
+          const res = await fetch('/api/forms/account', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ formId, email: accountEmail, password: accountPassword }),
+          });
+          const out = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(out?.error || 'Could not create your login');
+          signIn = await supabase.auth.signInWithPassword({ email: accountEmail, password: accountPassword });
+          if (signIn.error) throw signIn.error;
+        }
+        if (signIn.data?.user) setUser(signIn.data.user);
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Could not create your login');
+        setSubmitting(false);
+        return;
+      }
+    }
 
     const nxt = nextFormPage(pages, currentPage.id);
     const markContinue = (responseId?: string) => {
@@ -806,7 +851,8 @@ export default function FormSubmitPage() {
   const referenceDocs = referenceDocsFromSettings(form?.settings);
   const currentPage = resolveFormPage(formPages, currentPageId);
   const visibleFields = fieldsOnPage(fields, currentPage, formPages)
-    .filter((field) => isFieldAsked(field, fields, answers));
+    .filter((field) => isFieldAsked(field, fields, answers))
+    .filter((field) => !hidePasswordField(field));
 
   if (loading) return <PortalLoadingScreen message="Loading forms…" variant="resources" />;
 
@@ -1117,6 +1163,21 @@ export default function FormSubmitPage() {
                   <input type="text" value={answers[field.id] || ''} onChange={e => updateAnswer(field.id, e.target.value)} placeholder="Your answer" maxLength={field.validation?.maxLength}
                     readOnly={isLockedEmailField(field.id)}
                     className={`w-full border-b-2 border-gray-200 focus:border-indigo-500 outline-none py-2 text-gray-800 bg-transparent transition-colors placeholder-gray-300 ${isLockedEmailField(field.id) ? 'cursor-not-allowed text-gray-500' : ''}`} />
+                )}
+                {field.field_type === 'password' && (
+                  <div className="flex items-center gap-2 border-b-2 border-gray-200 focus-within:border-indigo-500 transition-colors">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      value={answers[field.id] || ''}
+                      onChange={e => updateAnswer(field.id, e.target.value)}
+                      placeholder="At least 8 characters"
+                      className="flex-1 outline-none py-2 text-gray-800 bg-transparent placeholder-gray-300"
+                    />
+                    <button type="button" onClick={() => setShowPassword((v) => !v)} className="text-xs font-semibold text-indigo-600 px-1">
+                      {showPassword ? 'Hide' : 'Show'}
+                    </button>
+                  </div>
                 )}
                 {field.field_type === 'textarea' && (
                   <textarea value={answers[field.id] || ''} onChange={e => updateAnswer(field.id, e.target.value)} placeholder="Your answer" rows={4} maxLength={field.validation?.maxLength}

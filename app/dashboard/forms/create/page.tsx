@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { createClient } from '@/lib/supabase/client';
-import { ArrowLeft, Plus, X, GripVertical, Copy, Eye, Settings, ChevronDown, ChevronUp, Upload, Type, AlignLeft, List, CheckSquare, ChevronRight, Calendar, Hash, Mail, FileUp, Image as ImageIcon, Phone, Users } from 'lucide-react';
+import { ArrowLeft, Plus, X, GripVertical, Copy, Eye, Settings, ChevronDown, ChevronUp, Upload, Type, AlignLeft, List, CheckSquare, ChevronRight, Calendar, Hash, Mail, FileUp, Image as ImageIcon, Phone, Users, Lock } from 'lucide-react';
 import RollExcludeChecklist from '@/components/forms/RollExcludeChecklist';
 import ResponseViewerPicker from '@/components/forms/ResponseViewerPicker';
 import FormPagesEditor from '@/components/forms/FormPagesEditor';
@@ -63,6 +63,7 @@ const FIELD_TYPES = [
   { value: 'event_participant', label: 'Event participant (search name)', icon: Type },
   { value: 'mobile', label: 'Mobile Number', icon: Phone },
   { value: 'email', label: 'Email', icon: Mail },
+  { value: 'password', label: 'Password (creates a login)', icon: Lock },
 ];
 
 function generateId() {
@@ -525,6 +526,7 @@ export default function CreateFormPage() {
                 </div>
               )}
               {field.field_type === 'mobile' && <div className="border-b-2 border-gray-200 py-2 text-gray-300">9876543210</div>}
+              {field.field_type === 'password' && <div className="border-b-2 border-gray-200 py-2 text-gray-300">••••••••</div>}
               {field.field_type === 'date' && <div className="border-b-2 border-gray-200 py-2 text-gray-300">DD/MM/YYYY</div>}
               {field.field_type === 'file' && <div className="border-2 border-dashed border-gray-200 rounded-2xl p-6 text-center text-gray-300"><Upload className="w-8 h-8 mx-auto mb-2" />Click to upload</div>}
               {field.field_type === 'radio' && field.options.map((opt, j) => (
