@@ -1,8 +1,9 @@
 'use client';
 
 import PortalLoadingScreen from '@/components/PortalLoadingScreen';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { CheckoutCancelledError, FORM_PAYMENT_META_KEY, payForForm, type VerifiedFormPayment } from '@/lib/razorpay-checkout';
 import { createClient } from '@/lib/supabase/client';
 import { ArrowLeft, Share2, Check, Lock, AlertTriangle, Upload, ExternalLink } from 'lucide-react';
 import { EXACT_TWO_HINT, LIMITED_CHOICE_HINT, isValidRollNo, isLimitedChoiceField, isLimitedChoiceFull, limitedChoiceSeatsLabel, rollCountFromValidation, excludedRollsFromValidation, optionMaxFromValidation } from '@/lib/form-field-types';
@@ -116,6 +117,26 @@ export default function FormSubmitPage() {
   const isPublicFormRoute = pathname?.startsWith('/forms/');
   const formId = Array.isArray(params.id) ? params.id[0] : String(params.id || '');
   const supabase = createClient();
+
+  // Registration fee (paise) from the linked event; a verified payment is kept so a retry never charges twice.
+  const [feePaise, setFeePaise] = useState(0);
+  const verifiedPaymentRef = useRef<VerifiedFormPayment | null>(null);
+
+  useEffect(() => {
+    if (!formId || form?.form_type !== 'event_registration') {
+      setFeePaise(0);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      const { data } = await supabase.rpc('form_fee_paise', { p_form_id: formId });
+      if (!cancelled) setFeePaise(Number(data) || 0);
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch only when the form changes
+  }, [formId, form?.form_type]);
 
   useEffect(() => {
     if (!formId) {
@@ -613,6 +634,35 @@ export default function FormSubmitPage() {
 
     /** Live event registration only — tests go through public/test RPC (no participants). */
     if (!submittingAsTest && form?.form_type === 'event_registration' && form?.event_id && !continueRid) {
+      if (feePaise > 0) {
+        let payment = verifiedPaymentRef.current;
+        if (!payment) {
+          try {
+            payment = await payForForm({
+              formId,
+              title: String(form?.title || eventDetails?.title || 'Event registration'),
+              description: `Registration fee · ${eventDetails?.title || form?.title || ''}`.trim(),
+              prefill: {
+                name: nameVal ? String(nameVal) : undefined,
+                email: emailVal ? String(emailVal) : undefined,
+              },
+              onPaymentFailed: (message) => toast.error(message),
+            });
+            verifiedPaymentRef.current = payment;
+          } catch (err) {
+            toast.error(
+              err instanceof CheckoutCancelledError
+                ? 'Payment cancelled. Your registration has not been submitted.'
+                : err instanceof Error
+                  ? err.message
+                  : 'Payment could not be completed',
+            );
+            setSubmitting(false);
+            return;
+          }
+        }
+        responses[FORM_PAYMENT_META_KEY] = { id: payment.paymentRecordId, payment_id: payment.paymentId };
+      }
       const rpcPack = await withTimeout(
         Promise.resolve(
           supabase.rpc('submit_event_registration_response', {
@@ -1180,9 +1230,11 @@ export default function FormSubmitPage() {
                     ? 'Already submitted'
                     : isTestMode
                       ? 'Submit test response'
-                      : formPages.length > 1
-                        ? 'Submit this page'
-                        : 'Submit'}
+                      : feePaise > 0 && !continueRid && !verifiedPaymentRef.current
+                        ? `Pay ₹${(feePaise / 100).toLocaleString('en-IN')} & register`
+                        : formPages.length > 1
+                          ? 'Submit this page'
+                          : 'Submit'}
               </motion.button>
               <button onClick={() => { setAnswers({}); setErrors({}); }} type="button" className="text-sm text-gray-400 hover:text-gray-600 transition-colors">
                 Clear form
