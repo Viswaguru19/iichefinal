@@ -24,6 +24,7 @@ import {
 import { formatPortalDate, formatPortalDateTime } from '@/lib/portal-date';
 import {
   computeKickoffStandings,
+  getKickoffSiteUrl,
   parseKickoffTeamFromFormResponse,
   type KickoffMatch,
   type KickoffPlayer,
@@ -707,6 +708,14 @@ export default function KickoffControlPage() {
               Kickoff 7v7 Control Panel
             </h1>
             <div className="flex items-center gap-3">
+              <a
+                href={getKickoffSiteUrl()}
+                target="_blank"
+                rel="noreferrer"
+                className="px-3.5 py-2 rounded-xl bg-white/80 border border-indigo-200 text-indigo-700 text-sm font-semibold hover:bg-white transition"
+              >
+                Open Public Site ↗
+              </a>
               <button
                 type="button"
                 onClick={toggleTournament}

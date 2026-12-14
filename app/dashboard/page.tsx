@@ -8,6 +8,7 @@ import { canEditOtherMemberProfiles } from '@/lib/member-profile-edit';
 import { chapterHeaderName, portalRoleBadges } from '@/lib/chapter';
 import { isCurrentOfficePost } from '@/lib/user-approval';
 import { summarizeEventParticipantCounts } from '@/lib/event-participant-groups';
+import { getKickoffSiteUrl } from '@/lib/kickoff';
 import DashboardNav from '@/components/dashboard/DashboardNav';
 import AnimatedDashboardCard from '@/components/dashboard/AnimatedDashboardCard';
 import AnimatedSection from '@/components/dashboard/AnimatedSection';
@@ -468,10 +469,10 @@ export default async function DashboardPage() {
               index={4}
             />
             <AnimatedDashboardCard
-              href="/kickoff/schedule"
+              href={getKickoffSiteUrl()}
               iconName="Trophy"
-              title="Kickoff Schedule"
-              description="View live scores and fixtures"
+              title="Kickoff"
+              description="Live scores, teams, lineups & points table"
               iconColor="yellow-600"
               index={5}
             />

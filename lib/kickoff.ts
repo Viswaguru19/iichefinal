@@ -1,3 +1,7 @@
+export function getKickoffSiteUrl(): string {
+  return (process.env.NEXT_PUBLIC_KICKOFF_SITE_URL || 'https://iiche-kickoff-site.vercel.app').replace(/\/$/, '');
+}
+
 export interface KickoffPlayer {
   id: string;
   team_id?: string;
