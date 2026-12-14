@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CheckoutCancelledError, FORM_PAYMENT_META_KEY, payForForm, type VerifiedFormPayment } from '@/lib/razorpay-checkout';
 import { createClient } from '@/lib/supabase/client';
-import { ArrowLeft, Share2, Check, Lock, AlertTriangle, Upload, ExternalLink } from 'lucide-react';
+import { ArrowLeft, Share2, Check, Lock, AlertTriangle, Upload, ExternalLink, ShieldCheck } from 'lucide-react';
 import { EXACT_TWO_HINT, LIMITED_CHOICE_HINT, isValidRollNo, isLimitedChoiceField, isLimitedChoiceFull, limitedChoiceSeatsLabel, rollCountFromValidation, excludedRollsFromValidation, optionMaxFromValidation } from '@/lib/form-field-types';
 import { isFieldAsked } from '@/lib/form-conditions';
 import SearchableRollSelect from '@/components/forms/SearchableRollSelect';
@@ -1217,6 +1217,47 @@ export default function FormSubmitPage() {
               transition={{ delay: fields.length * 0.05 + 0.2 }}
               className="premium-panel rounded-b-3xl p-6 flex items-center gap-4"
             >
+              {feePaise > 0 && !isTestMode && !continueRid && !previewOnly ? (
+                <div className="w-full space-y-4">
+                  <div className="flex items-center justify-between gap-4 rounded-2xl border border-violet-100 bg-gradient-to-r from-violet-50 to-indigo-50 px-5 py-4">
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-violet-500">Registration fee</p>
+                      <p className="text-3xl font-extrabold leading-tight text-gray-900">
+                        ₹{(feePaise / 100).toLocaleString('en-IN')}
+                      </p>
+                    </div>
+                    <p className="max-w-[12rem] text-right text-xs leading-snug text-gray-500">
+                      {verifiedPaymentRef.current
+                        ? 'Payment received. Complete your registration below.'
+                        : 'Pay by card, UPI or netbanking to complete your registration.'}
+                    </p>
+                  </div>
+                  <motion.button
+                    whileHover={{ scale: 1.015 }}
+                    whileTap={{ scale: 0.985 }}
+                    onClick={handleSubmit}
+                    disabled={submitting}
+                    className="btn-gradient-purple flex w-full items-center justify-center gap-2.5 rounded-2xl px-8 py-4 text-base font-bold shadow-xl shadow-purple-500/30 disabled:opacity-60"
+                  >
+                    <Lock className="h-4 w-4" />
+                    {submitting
+                      ? 'Processing…'
+                      : verifiedPaymentRef.current
+                        ? 'Complete registration'
+                        : 'Pay & Register'}
+                  </motion.button>
+                  <p className="flex items-center justify-center gap-1.5 text-center text-xs text-gray-400">
+                    <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                    Secure payment by Razorpay. Your registration is saved only after the payment succeeds.
+                  </p>
+                  <div className="text-center">
+                    <button onClick={() => { setAnswers({}); setErrors({}); }} type="button" className="text-sm text-gray-400 hover:text-gray-600 transition-colors">
+                      Clear form
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
               <motion.button
                 whileHover={{ scale: 1.04 }}
                 whileTap={{ scale: 0.97 }}
@@ -1239,6 +1280,8 @@ export default function FormSubmitPage() {
               <button onClick={() => { setAnswers({}); setErrors({}); }} type="button" className="text-sm text-gray-400 hover:text-gray-600 transition-colors">
                 Clear form
               </button>
+                </>
+              )}
             </motion.div>
           </div>
         )}
