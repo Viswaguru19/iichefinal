@@ -155,8 +155,8 @@ export async function sendEmail(to: string, subject: string, html: string, optio
         contentId: file.contentId,
       })),
       headers: {
+        // One-click unsubscribe needs an https URL; advertising it with only a mailto: address is invalid and hurts reputation.
         'List-Unsubscribe': `<mailto:${process.env.RESEND_REPLY_TO || 'admin@iicheavvu.in'}>`,
-        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
         ...options?.headers,
       },
     });

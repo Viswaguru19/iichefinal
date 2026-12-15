@@ -6,7 +6,6 @@ import toast from 'react-hot-toast';
 import { createClient } from '@/lib/supabase/client';
 import ApplicationFileView from '@/components/hiring/ApplicationFileView';
 import { isApplicationEmail } from '@/lib/hiring-application-email';
-import { interviewArrivalTime } from '@/lib/hiring-interview-mail';
 import { HIRING_RUBRIC, rubricMax, rubricTotal, type RubricItem } from '@/lib/hiring-rubric';
 
 export type HiringCommittee = { id: string; name: string };
@@ -74,18 +73,6 @@ function fitPanels(panels: (string | null)[], count: number): (string | null)[] 
 function savedPanel(value: unknown): number {
   const panel = Number(value);
   return Number.isInteger(panel) && panel >= MIN_PANELS && panel <= MAX_PANELS ? panel : 0;
-}
-
-function minutesOfSlot(time: string): number {
-  const [hour, minute] = time.split(':').map(Number);
-  if (!Number.isFinite(hour) || !Number.isFinite(minute)) return -1;
-  return hour * 60 + minute;
-}
-
-function arrivesAtStart(slotTime: string, startTime: string): boolean {
-  const slot = minutesOfSlot(slotTime);
-  const start = minutesOfSlot(startTime);
-  return slot >= start && slot < start + 60;
 }
 
 function addMinutes(time: string, minutes: number): string {
@@ -1102,9 +1089,7 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
                         {clockLabel(row.time)}
                         {/^\d{2}:\d{2}$/.test(callTime) && (
                           <div className="text-xs font-medium text-gray-500">
-                            {arrivesAtStart(row.time, callTime)
-                              ? `Arrive ${clockLabel(interviewArrivalTime(row.time, callTime))}`
-                              : `Be there by ${clockLabel(interviewArrivalTime(row.time, callTime))}`}
+                            Arrive 15 mins before
                           </div>
                         )}
                       </td>
@@ -1186,11 +1171,7 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
               <div className="mt-3 space-y-2">
                 <p className="text-sm text-gray-700">
                   {seatFor(draft.id)
-                    ? `Slot: Panel ${seatFor(draft.id)?.panel} · ${clockLabel(seatFor(draft.id)?.time || '')}. ${
-                        arrivesAtStart(seatFor(draft.id)?.time || '', callTime)
-                          ? `Arrive at ${clockLabel(interviewArrivalTime(seatFor(draft.id)?.time || callTime, callTime))}`
-                          : `Be there by ${clockLabel(interviewArrivalTime(seatFor(draft.id)?.time || callTime, callTime))}`
-                      }`
+                    ? `Slot: Panel ${seatFor(draft.id)?.panel} · ${clockLabel(seatFor(draft.id)?.time || '')}. Arrive 15 mins before.`
                     : 'No slot yet. Add one and the mail will use that time.'}
                 </p>
                 <div className="flex flex-wrap items-center gap-2">

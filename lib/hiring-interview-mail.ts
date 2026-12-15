@@ -75,13 +75,7 @@ export function interviewCallMessage(
   const panelLine = Number.isInteger(panelNumber) && panelNumber >= 1 ? `Panel: ${panelNumber}` : '';
   const minutes = Number(call.minutes);
   const lengthLine = Number.isFinite(minutes) && minutes > 0 ? `Length: ${minutes} minutes` : '';
-  const arrivalClock = call.startsAt && /^\d{2}:\d{2}$/.test(call.startsAt)
-    ? formatInterviewSchedule({ ...call, time: interviewArrivalTime(call.time, call.startsAt) }).timeLabel
-    : '';
-  const firstHour = call.startsAt ? minutesOfDay(call.time) >= minutesOfDay(call.startsAt) && minutesOfDay(call.time) < minutesOfDay(call.startsAt) + 60 : false;
-  const arrivalLine = arrivalClock
-    ? (firstHour ? `Please arrive at ${arrivalClock}.` : `Please be there by ${arrivalClock}.`)
-    : '';
+  const arrivalLine = 'Please arrive 15 minutes before your interview time.';
   const text = [
     `Hello ${name},`,
     '',
@@ -104,7 +98,9 @@ export function interviewCallMessage(
     .filter((line) => line !== '')
     .join('\n');
 
-  const html = `
+  const html = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title></head>
+<body style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#222;">
     <p>Hello ${escapeHtml(name)},</p>
     <p>You are called for an interview for <strong>${escapeHtml(recruitment)}</strong> at ${escapeHtml(CHAPTER_NAME)}.</p>
     <p><strong>Date:</strong> ${escapeHtml(dateLabel)}<br/>
@@ -118,6 +114,6 @@ export function interviewCallMessage(
     ${note ? `<p>${escapeHtml(note)}</p>` : ''}
     <p>Reply to this email if you cannot attend.</p>
     <p>${escapeHtml(CHAPTER_NAME)}</p>
-  `;
+</body></html>`;
   return { subject, html, text };
 }
