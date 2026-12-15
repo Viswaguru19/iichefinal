@@ -103,6 +103,8 @@ export default function EditFormPage() {
     const [convertExistingResponses, setConvertExistingResponses] = useState(true);
     /** Normal forms only: optional QR. Event registration always shows QR. */
     const [showAttendanceQrAfterSubmit, setShowAttendanceQrAfterSubmit] = useState(false);
+    /** Fee in rupees charged via Razorpay before submit. Empty = free. Event forms still prefer the event fee. */
+    const [feeInr, setFeeInr] = useState('');
     const [baseSettings, setBaseSettings] = useState<Record<string, unknown>>({});
     const [canEdit, setCanEdit] = useState(false);
     const [pages, setPages] = useState<FormPage[]>([blankFormPage('Page 1')]);
@@ -184,6 +186,12 @@ export default function EditFormPage() {
           loadedType === 'event_registration'
             ? true
             : s.show_attendance_qr_after_submit === true || s.showAttendanceQrAfterSubmit === true,
+        );
+        const loadedFee = s.fee_inr;
+        setFeeInr(
+          loadedFee != null && String(loadedFee).trim() !== '' && Number(loadedFee) > 0
+            ? String(loadedFee)
+            : '',
         );
 
         const { count } = await supabase
@@ -449,6 +457,10 @@ export default function EditFormPage() {
                     response_viewers_all: responseViewersAll,
                     show_attendance_qr_after_submit:
                         formType === 'event_registration' ? true : showAttendanceQrAfterSubmit,
+                    fee_inr: (() => {
+                      const feeValue = Number(feeInr);
+                      return Number.isFinite(feeValue) && feeValue >= 1 ? Math.round(feeValue * 100) / 100 : null;
+                    })(),
                     pages,
                 },
                 form_type: formType,
@@ -507,6 +519,7 @@ export default function EditFormPage() {
 
         setSaving(true);
         const trimmedDescription = description.trim();
+        const feeValue = Number(feeInr);
         const nextSettings = {
             ...baseSettings,
             banner_url: bannerUrl,
@@ -521,6 +534,7 @@ export default function EditFormPage() {
             response_viewers_all: responseViewersAll,
             show_attendance_qr_after_submit:
               formType === 'event_registration' ? true : showAttendanceQrAfterSubmit,
+            fee_inr: Number.isFinite(feeValue) && feeValue >= 1 ? Math.round(feeValue * 100) / 100 : null,
             pages,
         };
 
@@ -678,6 +692,23 @@ export default function EditFormPage() {
                                             <div>
                                                 <label className="block text-sm font-medium text-gray-700 mb-1">End Date / Deadline</label>
                                                 <input type="datetime-local" value={endDate} onChange={e => setEndDate(e.target.value)} className="w-full border border-gray-200 rounded-xl px-3 py-2 bg-white/80" />
+                                            </div>
+                                            <div>
+                                                <label className="block text-sm font-medium text-gray-700 mb-1">Fee (₹)</label>
+                                                <input
+                                                  type="number"
+                                                  min={0}
+                                                  step={1}
+                                                  value={feeInr}
+                                                  onChange={(e) => setFeeInr(e.target.value)}
+                                                  placeholder="0 = free"
+                                                  className="w-full border border-gray-200 rounded-xl px-3 py-2 bg-white/80"
+                                                />
+                                                <p className="mt-1 text-xs text-gray-500">
+                                                  {formType === 'event_registration'
+                                                    ? 'Optional. If the linked event already has a registration fee, that amount is used instead.'
+                                                    : 'Charged with Razorpay before the form is submitted (ID cards, merch, etc.).'}
+                                                </p>
                                             </div>
                                         </div>
                                         <div className="flex flex-wrap gap-6">

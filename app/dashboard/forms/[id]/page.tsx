@@ -119,12 +119,12 @@ export default function FormSubmitPage() {
   const formId = Array.isArray(params.id) ? params.id[0] : String(params.id || '');
   const supabase = createClient();
 
-  // Registration fee (paise) from the linked event; a verified payment is kept so a retry never charges twice.
+  // Fee (paise) from the linked event or form settings.fee_inr; a verified payment is kept so a retry never charges twice.
   const [feePaise, setFeePaise] = useState(0);
   const verifiedPaymentRef = useRef<VerifiedFormPayment | null>(null);
 
   useEffect(() => {
-    if (!formId || form?.form_type !== 'event_registration') {
+    if (!formId) {
       setFeePaise(0);
       return;
     }
@@ -136,8 +136,7 @@ export default function FormSubmitPage() {
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch only when the form changes
-  }, [formId, form?.form_type]);
+  }, [formId, form?.form_type, form?.settings?.fee_inr, form?.event_id, supabase]);
 
   // A Password question creates the responder's login (forms with settings.require_account). People who are
   // already signed in don't need one; the password itself is never stored in the response.
@@ -691,36 +690,45 @@ export default function FormSubmitPage() {
       setSubmitting(false);
     };
 
+    const collectPaymentIfNeeded = async (): Promise<boolean> => {
+      if (submittingAsTest || feePaise <= 0 || continueRid) return true;
+      let payment = verifiedPaymentRef.current;
+      if (!payment) {
+        try {
+          payment = await payForForm({
+            formId,
+            title: String(form?.title || eventDetails?.title || 'Form payment'),
+            description:
+              form?.form_type === 'event_registration'
+                ? `Registration fee · ${eventDetails?.title || form?.title || ''}`.trim()
+                : `Payment · ${form?.title || 'Form'}`.trim(),
+            prefill: {
+              name: nameVal ? String(nameVal) : undefined,
+              email: emailVal ? String(emailVal) : undefined,
+            },
+            onPaymentFailed: (message) => toast.error(message),
+          });
+          verifiedPaymentRef.current = payment;
+        } catch (err) {
+          toast.error(
+            err instanceof CheckoutCancelledError
+              ? 'Payment cancelled. Your submission has not been saved.'
+              : err instanceof Error
+                ? err.message
+                : 'Payment could not be completed',
+          );
+          return false;
+        }
+      }
+      responses[FORM_PAYMENT_META_KEY] = { id: payment.paymentRecordId, payment_id: payment.paymentId };
+      return true;
+    };
+
     /** Live event registration only — tests go through public/test RPC (no participants). */
     if (!submittingAsTest && form?.form_type === 'event_registration' && form?.event_id && !continueRid) {
-      if (feePaise > 0) {
-        let payment = verifiedPaymentRef.current;
-        if (!payment) {
-          try {
-            payment = await payForForm({
-              formId,
-              title: String(form?.title || eventDetails?.title || 'Event registration'),
-              description: `Registration fee · ${eventDetails?.title || form?.title || ''}`.trim(),
-              prefill: {
-                name: nameVal ? String(nameVal) : undefined,
-                email: emailVal ? String(emailVal) : undefined,
-              },
-              onPaymentFailed: (message) => toast.error(message),
-            });
-            verifiedPaymentRef.current = payment;
-          } catch (err) {
-            toast.error(
-              err instanceof CheckoutCancelledError
-                ? 'Payment cancelled. Your registration has not been submitted.'
-                : err instanceof Error
-                  ? err.message
-                  : 'Payment could not be completed',
-            );
-            setSubmitting(false);
-            return;
-          }
-        }
-        responses[FORM_PAYMENT_META_KEY] = { id: payment.paymentRecordId, payment_id: payment.paymentId };
+      if (!(await collectPaymentIfNeeded())) {
+        setSubmitting(false);
+        return;
       }
       const rpcPack = await withTimeout(
         Promise.resolve(
@@ -781,6 +789,10 @@ export default function FormSubmitPage() {
     }
 
     // All normal (and test) submits go through the public RPC — reliable under concurrent load
+    if (!(await collectPaymentIfNeeded())) {
+      setSubmitting(false);
+      return;
+    }
     const rpcPack = await withTimeout(
       Promise.resolve(
         supabase.rpc('submit_public_form_page_response', {
@@ -1340,15 +1352,17 @@ export default function FormSubmitPage() {
                 <div className="w-full space-y-4">
                   <div className="flex items-center justify-between gap-4 rounded-2xl border border-violet-100 bg-gradient-to-r from-violet-50 to-indigo-50 px-5 py-4">
                     <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-violet-500">Registration fee</p>
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-violet-500">
+                        {form?.form_type === 'event_registration' ? 'Registration fee' : 'Amount to pay'}
+                      </p>
                       <p className="text-3xl font-extrabold leading-tight text-gray-900">
                         ₹{(feePaise / 100).toLocaleString('en-IN')}
                       </p>
                     </div>
                     <p className="max-w-[12rem] text-right text-xs leading-snug text-gray-500">
                       {verifiedPaymentRef.current
-                        ? 'Payment received. Complete your registration below.'
-                        : 'Pay by card, UPI or netbanking to complete your registration.'}
+                        ? 'Payment received. Submit below to finish.'
+                        : 'Pay by card, UPI or netbanking to complete this form.'}
                     </p>
                   </div>
                   <motion.button
@@ -1362,12 +1376,16 @@ export default function FormSubmitPage() {
                     {submitting
                       ? 'Processing…'
                       : verifiedPaymentRef.current
-                        ? 'Complete registration'
-                        : 'Pay & Register'}
+                        ? form?.form_type === 'event_registration'
+                          ? 'Complete registration'
+                          : 'Submit'
+                        : form?.form_type === 'event_registration'
+                          ? 'Pay & Register'
+                          : 'Pay & Submit'}
                   </motion.button>
                   <p className="flex items-center justify-center gap-1.5 text-center text-xs text-gray-400">
                     <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                    Secure payment by Razorpay. Your registration is saved only after the payment succeeds.
+                    Secure payment by Razorpay. Your response is saved only after the payment succeeds.
                   </p>
                   <div className="text-center">
                     <button onClick={() => { setAnswers({}); setErrors({}); }} type="button" className="text-sm text-gray-400 hover:text-gray-600 transition-colors">
@@ -1391,7 +1409,9 @@ export default function FormSubmitPage() {
                     : isTestMode
                       ? 'Submit test response'
                       : feePaise > 0 && !continueRid && !verifiedPaymentRef.current
-                        ? `Pay ₹${(feePaise / 100).toLocaleString('en-IN')} & register`
+                        ? `Pay ₹${(feePaise / 100).toLocaleString('en-IN')} & ${
+                            form?.form_type === 'event_registration' ? 'register' : 'submit'
+                          }`
                         : formPages.length > 1
                           ? 'Submit this page'
                           : 'Submit'}
