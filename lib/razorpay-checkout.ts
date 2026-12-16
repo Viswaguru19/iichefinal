@@ -71,10 +71,12 @@ export async function payForForm(args: {
   prefill?: { name?: string; email?: string; contact?: string };
   onPaymentFailed?: (message: string) => void;
 }): Promise<VerifiedFormPayment> {
-  const keyId = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
-  if (!keyId) throw new Error('Online payment is not configured');
-
   const order = await postJson('/api/create-order', { formId: args.formId });
+  const keyId = String(order.key_id || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || '');
+  const amount = Math.round(Number(order.amount));
+  if (!keyId || !order.order_id || !Number.isFinite(amount) || amount < 100) {
+    throw new Error('Payment could not be started. Try again in a moment.');
+  }
 
   if (!(await loadCheckoutScript()) || !window.Razorpay) {
     throw new Error('Could not load the payment window. Check your connection and try again.');
@@ -85,8 +87,6 @@ export async function payForForm(args: {
     let paid = false;
     const rzp = new RazorpayCheckout({
       key: keyId,
-      amount: order.amount,
-      currency: order.currency,
       order_id: order.order_id,
       name: args.title,
       description: args.description || 'Registration fee',

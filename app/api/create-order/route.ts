@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import {
   RAZORPAY_MIN_AMOUNT_PAISE,
   createRazorpayClient,
+  getRazorpayCredentials,
   razorpayErrorMessage,
   razorpayErrorStatus,
 } from '@/lib/razorpay-server';
@@ -21,7 +22,8 @@ export async function POST(request: NextRequest) {
   }
 
   const razorpay = createRazorpayClient();
-  if (!razorpay) {
+  const creds = getRazorpayCredentials();
+  if (!razorpay || !creds) {
     return NextResponse.json({ error: 'Online payment is not configured' }, { status: 500 });
   }
 
@@ -45,7 +47,12 @@ export async function POST(request: NextRequest) {
       receipt: `form_${formId.slice(0, 8)}_${Date.now()}`,
       notes: { form_id: formId },
     });
-    return NextResponse.json({ order_id: order.id, amount: order.amount, currency: order.currency });
+    return NextResponse.json({
+      order_id: order.id,
+      amount: Number(order.amount),
+      currency: order.currency || 'INR',
+      key_id: creds.keyId,
+    });
   } catch (err) {
     console.error('[create-order]', err);
     return NextResponse.json({ error: razorpayErrorMessage(err) }, { status: razorpayErrorStatus(err) });
