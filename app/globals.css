@@ -2076,6 +2076,11 @@ html.chat-viewport-lock body {
 [data-chat-theme='light'] .text-white\/80 { color: rgb(17 27 33 / 0.8); }
 [data-chat-theme='light'] .hover\:text-emerald-200:hover { color: #059669; }
 
+/* Message-info “read” marks sit on a panel that turns white in light chat. Bubble ticks stay #ffffff. */
+[data-chat-theme='light'] .chat-read-mark {
+  color: #111b21;
+}
+
 /* Keep white text on solid accent surfaces (buttons, badges, headers) */
 [data-chat-theme='light'] .bg-\[\#00a884\].text-white,
 [data-chat-theme='light'] .bg-\[\#00a884\] .text-white,

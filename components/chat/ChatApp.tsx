@@ -487,14 +487,7 @@ function ChatAppInner({ basePath = DEFAULT_BASE, chatOnly = true }: { basePath?:
     );
 
     if (chat.type === 'direct') {
-      const { error } = await supabase
-        .from('direct_messages')
-        .update({ read: true } as any)
-        .eq('receiver_id', uid)
-        .eq('sender_id', chat.id);
-      if (error) console.error('DM mark read:', error);
-
-      // Clear portal notification badges for this DM thread
+      // Read ticks are written by the open thread after the messages are on screen.
       const { error: notifErr } = await supabase
         .from('notifications')
         .update({ read: true })
@@ -505,14 +498,6 @@ function ChatAppInner({ basePath = DEFAULT_BASE, chatOnly = true }: { basePath?:
     }
 
     if (chat.type === 'group' && chat.participantGroupId) {
-      const ts = new Date().toISOString();
-      const { error } = await supabase
-        .from('chat_participants')
-        .update({ last_read_at: ts })
-        .eq('group_id', chat.participantGroupId)
-        .eq('user_id', uid);
-      if (error) console.error('last_read_at update:', error);
-
       const groupKey = chat.id;
       await supabase
         .from('notifications')

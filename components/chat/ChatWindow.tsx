@@ -41,7 +41,8 @@ function groupReceiptLevel(
     if (Object.keys(memberLastRead).length === 0) return 'sent';
     const msgT = new Date(msg.created_at).getTime();
     const otherIds = Object.keys(memberLastRead).filter((id) => id !== msg.sender_id);
-    if (otherIds.length === 0) return 'read';
+    // Only the sender is loaded so far — nobody else has a read time yet.
+    if (otherIds.length === 0) return 'delivered';
     let readBy = 0;
     for (const id of otherIds) {
         const lr = memberLastRead[id];
@@ -89,7 +90,7 @@ function ReceiptTicks({
     title: string;
     onOpen: () => void;
 }) {
-    const color = level === 'read' ? 'text-[#53bdeb]' : 'text-[#8696a0]';
+    const color = level === 'read' ? 'text-[#ffffff]' : 'text-[#ff3b30]';
     return (
         <button
             type="button"
@@ -141,6 +142,8 @@ export default function ChatWindow({
     const [lightbox, setLightbox] = useState<string | null>(null);
     const [viewInfoMsg, setViewInfoMsg] = useState<any | null>(null);
     const messagesEndRef = useRef<HTMLDivElement>(null);
+    const listRef = useRef<HTMLDivElement>(null);
+    const markedAtRef = useRef(0);
     const fileRef = useRef<HTMLInputElement>(null);
     const galleryRef = useRef<HTMLInputElement>(null);
     const cameraRef = useRef<HTMLInputElement>(null);
@@ -184,7 +187,12 @@ export default function ChatWindow({
 
     useEffect(() => {
         scrollToBottom(messages.length <= 1);
-    }, [messages]);
+        if (loading || messages.length === 0) return;
+        const id = requestAnimationFrame(() => {
+            void markThreadRead();
+        });
+        return () => cancelAnimationFrame(id);
+    }, [messages, loading]);
 
     /** Keep sent-message view ticks fresh even if realtime UPDATE is delayed. */
     useEffect(() => {
@@ -227,6 +235,45 @@ export default function ChatWindow({
 
     function scrollToBottom(instant = false) {
         messagesEndRef.current?.scrollIntoView({ behavior: instant ? 'auto' : 'smooth' });
+    }
+
+    function chatIsOnScreen() {
+        return typeof document === 'undefined' || document.visibilityState === 'visible';
+    }
+
+    /** True when the latest messages are actually in view, not while the reader is scrolled up in history. */
+    function threadIsInView() {
+        if (!chatIsOnScreen()) return false;
+        const el = listRef.current;
+        if (!el) return false;
+        return el.scrollHeight - el.scrollTop - el.clientHeight < 160;
+    }
+
+    async function markThreadRead() {
+        if (!threadIsInView()) return;
+        const now = Date.now();
+        if (now - markedAtRef.current < 1200) return;
+        markedAtRef.current = now;
+        if (isDirect) {
+            const { error } = await supabase
+                .from('direct_messages')
+                .update({ read: true } as any)
+                .eq('receiver_id', currentUser.id)
+                .eq('sender_id', chat.id)
+                .eq('read', false);
+            if (!error) broadcastReadReceipt();
+            return;
+        }
+        if (!groupId) return;
+        const { error } = await supabase
+            .from('chat_participants')
+            .update({ last_read_at: new Date().toISOString() })
+            .eq('group_id', groupId)
+            .eq('user_id', currentUser.id);
+        if (!error) {
+            broadcastReadReceipt();
+            void loadGroupMemberReads();
+        }
     }
 
     function broadcastReadReceipt() {
@@ -340,15 +387,6 @@ export default function ChatWindow({
                 }
             }
 
-            if (!e2 && received && received.length > 0) {
-                const { error: markErr } = await supabase
-                    .from('direct_messages')
-                    .update({ read: true } as any)
-                    .eq('receiver_id', currentUser.id)
-                    .eq('sender_id', chat.id);
-                if (markErr) console.error('DM read update error:', markErr);
-                else broadcastReadReceipt();
-            }
         } else {
             const { data, error } = await supabase
                 .from('group_messages')
@@ -367,19 +405,7 @@ export default function ChatWindow({
                 sender: senderMap[m.sender_id] || { name: 'Unknown', avatar_url: null }
             }));
             setMessages((prev) => mergeLoadedMessages(prev, enriched));
-            if (groupId) {
-                const { error: lrErr } = await supabase
-                    .from('chat_participants')
-                    .update({ last_read_at: new Date().toISOString() })
-                    .eq('group_id', groupId)
-                    .eq('user_id', currentUser.id)
-                    .select('group_id');
-                if (lrErr) console.error('last_read_at update:', lrErr);
-                else {
-                    broadcastReadReceipt();
-                }
-                await loadGroupMemberReads();
-            }
+            if (groupId) await loadGroupMemberReads();
         }
         setLoading(false);
     }
@@ -411,7 +437,8 @@ export default function ChatWindow({
         );
         ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table }, async (payload: { new: Record<string, unknown> }) => {
             const msg = payload.new as { id: string; sender_id: string; receiver_id?: string; group_id?: string };
-            if (msg.sender_id === currentUser.id && isSendingRef.current) return;
+            // Own echo must never be marked read. That was turning ticks blue before the other person opened the chat.
+            if (msg.sender_id === currentUser.id) return;
             const isRelevant = isDirect
                 ? (msg.sender_id === chat.id && msg.receiver_id === currentUser.id) ||
                   (msg.sender_id === currentUser.id && msg.receiver_id === chat.id)
@@ -426,20 +453,8 @@ export default function ChatWindow({
                 );
             });
 
-            if (isDirect) {
-                await supabase.from('direct_messages').update({ read: true } as any).eq('id', msg.id);
-                broadcastReadReceipt();
-                onMessageSent();
-            } else if (groupId) {
-                await supabase
-                    .from('chat_participants')
-                    .update({ last_read_at: new Date().toISOString() })
-                    .eq('group_id', groupId)
-                    .eq('user_id', currentUser.id);
-                broadcastReadReceipt();
-                onMessageSent();
-                void loadGroupMemberReads();
-            }
+            onMessageSent();
+            if (threadIsInView()) void markThreadRead();
         });
         ch.on('postgres_changes', { event: 'UPDATE', schema: 'public', table }, (payload: { new: Record<string, unknown> }) => {
             const msg = payload.new as any;
@@ -475,26 +490,20 @@ export default function ChatWindow({
                     (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
                 );
             });
-            if (isDirect) {
-                await supabase.from('direct_messages').update({ read: true } as any).eq('id', msg.id);
-                broadcastReadReceipt();
-                onMessageSent();
-            } else if (groupId) {
-                await supabase
-                    .from('chat_participants')
-                    .update({ last_read_at: new Date().toISOString() })
-                    .eq('group_id', groupId)
-                    .eq('user_id', currentUser.id);
-                broadcastReadReceipt();
-                onMessageSent();
-            }
+            onMessageSent();
+            if (threadIsInView()) void markThreadRead();
         });
         ch.on('broadcast', { event: 'read_receipt' }, ({ payload }: { payload: { reader_id: string; chat_id: string; chat_type: string; at?: string } }) => {
             if (payload.reader_id === currentUser.id) return;
             if (isDirect) {
                 if (payload.reader_id !== chat.id) return;
+                const seenUntil = payload.at ? new Date(payload.at).getTime() : Date.now();
                 setMessages((prev) =>
-                    prev.map((m) => (m.sender_id === currentUser.id ? { ...m, read: true } : m)),
+                    prev.map((m) =>
+                        m.sender_id === currentUser.id && new Date(m.created_at).getTime() <= seenUntil
+                            ? { ...m, read: true }
+                            : m,
+                    ),
                 );
                 return;
             }
@@ -840,7 +849,13 @@ export default function ChatWindow({
             </div>
 
             {/* Messages */}
-            <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-2.5 sm:px-4 py-2 sm:py-3 space-y-1 relative">
+            <div
+                ref={listRef}
+                onScroll={() => {
+                    if (threadIsInView()) void markThreadRead();
+                }}
+                className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-2.5 sm:px-4 py-2 sm:py-3 space-y-1 relative"
+            >
                 {/* IIChE Logo Watermark - fixed center */}
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-0 overflow-hidden" aria-hidden>
                     <div className="opacity-[0.1] w-[min(220px,55vw)] h-[min(220px,55vw)] chat-logo-breathe">
@@ -948,7 +963,7 @@ export default function ChatWindow({
                                                 >
                                                     <button onClick={(e) => { e.stopPropagation(); void openMessageViewInfo(msg); }}
                                                         className="flex items-center gap-2 px-4 py-2.5 text-gray-200 active:bg-[#2a3942] text-xs font-medium whitespace-nowrap w-full touch-manipulation">
-                                                        <CheckCheck className="w-3.5 h-3.5 text-[#53bdeb]" /> Read by
+                                                        <CheckCheck className="chat-read-mark w-3.5 h-3.5 text-[#ffffff]" /> Read by
                                                     </button>
                                                     <button onClick={(e) => { e.stopPropagation(); deleteMessage(msg.id); }}
                                                         className="flex items-center gap-2 px-4 py-2.5 text-red-400 active:bg-[#2a3942] text-xs font-medium whitespace-nowrap w-full touch-manipulation">
@@ -992,8 +1007,8 @@ export default function ChatWindow({
                                 </button>
                             </div>
                             <div className="overflow-y-auto flex-1 px-2 py-2">
-                                <p className="px-2 pt-1 pb-2 text-[11px] uppercase tracking-wide text-[#53bdeb] font-semibold flex items-center gap-1.5">
-                                    <CheckCheck className="w-3.5 h-3.5 text-[#53bdeb]" /> Read
+                                <p className="chat-read-mark px-2 pt-1 pb-2 text-[11px] uppercase tracking-wide text-[#ffffff] font-semibold flex items-center gap-1.5">
+                                    <CheckCheck className="w-3.5 h-3.5" /> Read
                                 </p>
                                 {viewedList.length === 0 ? (
                                     <p className="px-3 pb-3 text-xs text-gray-500">Nobody has viewed this yet</p>
@@ -1012,13 +1027,13 @@ export default function ChatWindow({
                                                         </p>
                                                     )}
                                                 </div>
-                                                <CheckCheck className="w-4 h-4 text-[#53bdeb] flex-shrink-0" />
+                                                <CheckCheck className="chat-read-mark w-4 h-4 text-[#ffffff] flex-shrink-0" />
                                             </li>
                                         ))}
                                     </ul>
                                 )}
-                                <p className="px-2 pt-1 pb-2 text-[11px] uppercase tracking-wide text-[#8696a0] font-semibold flex items-center gap-1.5">
-                                    <Check className="w-3.5 h-3.5 text-[#8696a0]" /> Not read
+                                <p className="px-2 pt-1 pb-2 text-[11px] uppercase tracking-wide text-[#ff3b30] font-semibold flex items-center gap-1.5">
+                                    <Check className="w-3.5 h-3.5 text-[#ff3b30]" /> Not read
                                 </p>
                                 {pendingList.length === 0 ? (
                                     <p className="px-3 pb-3 text-xs text-gray-500">Everyone has viewed this</p>
@@ -1032,7 +1047,7 @@ export default function ChatWindow({
                                                 <div className="min-w-0 flex-1">
                                                     <p className="text-sm text-gray-100 truncate">{v.name}</p>
                                                 </div>
-                                                <Check className="w-4 h-4 text-[#8696a0] flex-shrink-0" />
+                                                <Check className="w-4 h-4 text-[#ff3b30] flex-shrink-0" />
                                             </li>
                                         ))}
                                     </ul>
