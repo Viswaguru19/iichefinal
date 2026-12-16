@@ -1,8 +1,19 @@
 /**
- * OneDrive folder links for Documents.
- * Paste each sharing link from OneDrive (Share → Copy link). Leave url empty until the link is ready.
- * A link opens in a new tab, so Microsoft uses the Outlook account already signed in on that browser.
+ * OneDrive folders for Documents.
+ * These are the folder addresses themselves, not sharing links. Sharing links show
+ * "Sorry, something went wrong" on a laptop browser. A normal new tab lets Microsoft
+ * reuse the Amrita account already signed in on that browser.
  */
+
+const ONEDRIVE_ROOT = 'https://amritavishwavidyapeetham-my.sharepoint.com/personal/cemschair_cb_amrita_edu/_layouts/15/onedrive.aspx';
+
+function onedriveFolder(path: string): string {
+  return `${ONEDRIVE_ROOT}?id=${encodeURIComponent(path)}&ga=1`;
+}
+
+const CHAPTERS = '/personal/cemschair_cb_amrita_edu/Documents/StudentChapters';
+const AVVU = `${CHAPTERS}/IIChE-SC-AVVU`;
+const WINGS = `${AVVU}/wings`;
 
 export type OnedriveAudience = 'everyone' | 'committee' | 'leadership' | 'officers';
 
@@ -20,67 +31,67 @@ export const ONEDRIVE_LIBRARIES: OnedriveLibrary[] = [
     key: 'documentation',
     name: 'Documentation and Communications',
     audience: 'everyone',
-    url: 'https://amritavishwavidyapeetham-my.sharepoint.com/:f:/g/personal/cemschair_cb_amrita_edu/IgC7RsxFtY2iRaJs7Wo-DtLDAZd5vYWpPHECWGwvjl1akzo?e=BL84yg',
+    url: onedriveFolder(`${WINGS}/Documentation and Communication/Documentation and Communication`),
   },
   {
     key: 'events',
     name: 'Event and Logistics',
     audience: 'committee',
     committeeMatch: 'Event and Logistics',
-    url: 'https://amritavishwavidyapeetham-my.sharepoint.com/:f:/r/personal/cemschair_cb_amrita_edu/Documents/StudentChapters/IIChE-SC-AVVU/wings/Events%20and%20logistics?d=w1a45618a8a2c4406a24ce8983e45c9b5&csf=1&web=1&e=m5DZBW',
+    url: onedriveFolder(`${WINGS}/Events and logistics`),
   },
   {
     key: 'k12',
     name: 'K-12 and Industrial Relations',
     audience: 'committee',
     committeeMatch: 'K-12',
-    url: 'https://amritavishwavidyapeetham-my.sharepoint.com/:f:/r/personal/cemschair_cb_amrita_edu/Documents/StudentChapters/IIChE-SC-AVVU/wings/K12%20and%20Industry?d=w41db96519ede48248465fbdf30e36524&csf=1&web=1&e=KbfPRA',
+    url: onedriveFolder(`${WINGS}/K12 and Industry`),
   },
   {
     key: 'liaison',
     name: 'Liaison',
     audience: 'everyone',
-    url: 'https://amritavishwavidyapeetham-my.sharepoint.com/:f:/g/personal/cemschair_cb_amrita_edu/IgCKjwZIb4FgTKc_tjKZxw9eAUql-jY_wvjfwNZ5FgnyjjU?e=ye99p6',
+    url: onedriveFolder(`${WINGS}/Documentation and Communication/liaison`),
   },
   {
     key: 'multimedia',
     name: 'Multimedia and Content Creation',
     audience: 'committee',
     committeeMatch: 'Multimedia',
-    url: 'https://amritavishwavidyapeetham-my.sharepoint.com/:f:/r/personal/cemschair_cb_amrita_edu/Documents/StudentChapters/IIChE-SC-AVVU/wings/Media?d=wa983ce8e8c084ff6a8551e8d3b6c0ef7&csf=1&web=1&e=kWe8zm',
+    url: onedriveFolder(`${WINGS}/Media`),
   },
   {
     key: 'pr',
     name: 'Public Relations and Human Resources',
     audience: 'committee',
     committeeMatch: 'Public Relations',
-    url: 'https://amritavishwavidyapeetham-my.sharepoint.com/:f:/r/personal/cemschair_cb_amrita_edu/Documents/StudentChapters/IIChE-SC-AVVU/wings/PR%20and%20HR?d=w6b0a8bb543744c468e19e84960053c7f&csf=1&web=1&e=GatGax',
+    url: onedriveFolder(`${WINGS}/PR and HR`),
   },
   {
     key: 'rnd',
     name: 'Research and Development',
     audience: 'committee',
     committeeMatch: 'Research and Development',
-    url: 'https://amritavishwavidyapeetham-my.sharepoint.com/:f:/r/personal/cemschair_cb_amrita_edu/Documents/StudentChapters/IIChE-SC-AVVU/wings/R%26D?d=w6b4a4f72ca73413e93c931273f057268&csf=1&web=1&e=OSNTtj',
+    url: onedriveFolder(`${WINGS}/R&D`),
   },
   {
     key: 'web',
     name: 'Web Development',
     audience: 'committee',
     committeeMatch: 'Web Development',
-    url: 'https://amritavishwavidyapeetham-my.sharepoint.com/:f:/r/personal/cemschair_cb_amrita_edu/Documents/StudentChapters/IIChE-SC-AVVU/wings/Web?d=wd957769f9e0d4a3da4421f12e4f7c6ab&csf=1&web=1&e=BF3TiH',
+    url: onedriveFolder(`${WINGS}/Web`),
   },
   {
     key: 'student-chapters',
     name: 'Student Chapters',
     audience: 'leadership',
-    url: 'https://amritavishwavidyapeetham-my.sharepoint.com/:f:/r/personal/cemschair_cb_amrita_edu/Documents/StudentChapters?d=w2aa4e2586ffa4f70ba9dcf9ad2f0d714&csf=1&web=1&e=B5PYNP',
+    url: onedriveFolder(CHAPTERS),
   },
   {
     key: 'iiche-avvu',
     name: 'IIChE AVVU',
     audience: 'officers',
-    url: 'https://amritavishwavidyapeetham-my.sharepoint.com/:f:/r/personal/cemschair_cb_amrita_edu/Documents/StudentChapters/IIChE-SC-AVVU?d=w7af1a0e12e084c7d88d5b5ac00cba713&csf=1&web=1&e=eHt4UO',
+    url: onedriveFolder(AVVU),
   },
 ];
 
