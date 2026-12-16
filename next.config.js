@@ -8,8 +8,8 @@ const nextConfig = {
       },
     ],
   },
-  serverExternalPackages: ['unpdf'],
   experimental: {
+    serverComponentsExternalPackages: ['unpdf'],
     optimizePackageImports: ['lucide-react', 'framer-motion', 'date-fns', 'html5-qrcode'],
     staleTimes: {
       dynamic: 30,
