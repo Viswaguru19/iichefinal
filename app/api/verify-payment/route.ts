@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { tryCreateAdminClient } from '@/lib/supabase/admin';
 import {
   createRazorpayClient,
   formPaymentAttestation,
@@ -55,6 +56,41 @@ export async function POST(request: NextRequest) {
   }
 
   const supabase = await createClient();
+  const { data: fee } = await supabase.rpc('form_fee_paise', { p_form_id: formId });
+  const feePaise = Number(fee) || 0;
+  if (feePaise <= 0 || amountPaise < feePaise) {
+    return NextResponse.json(
+      { success: false, error: 'Payment amount does not match the registration fee' },
+      { status: 400 },
+    );
+  }
+
+  const payerEmail = String(body.email || '').trim().toLowerCase() || null;
+  const admin = tryCreateAdminClient();
+  if (admin) {
+    const { data: formRow } = await admin.from('forms').select('event_id').eq('id', formId).maybeSingle();
+    const { data: saved, error: insertError } = await admin
+      .from('form_payments')
+      .upsert(
+        {
+          form_id: formId,
+          event_id: formRow?.event_id ?? null,
+          razorpay_order_id: orderId,
+          razorpay_payment_id: paymentId,
+          amount_paise: amountPaise,
+          payer_email: payerEmail,
+          status: 'paid',
+        },
+        { onConflict: 'razorpay_payment_id' },
+      )
+      .select('id, form_id')
+      .single();
+    if (!insertError && saved?.id && saved.form_id === formId) {
+      return NextResponse.json({ success: true, payment_record_id: saved.id, payment_id: paymentId });
+    }
+    console.error('[verify-payment] admin insert', insertError);
+  }
+
   const { data: paymentRecordId, error } = await supabase.rpc('record_form_payment', {
     p_form_id: formId,
     p_order_id: orderId,

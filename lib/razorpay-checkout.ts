@@ -71,6 +71,14 @@ export async function payForForm(args: {
   prefill?: { name?: string; email?: string; contact?: string };
   onPaymentFailed?: (message: string) => void;
 }): Promise<VerifiedFormPayment> {
+  const existing = await postJson('/api/open-form-payment', {
+    formId: args.formId,
+    email: args.prefill?.email || '',
+  });
+  if (existing?.payment_record_id && existing?.payment_id) {
+    return { paymentRecordId: existing.payment_record_id, paymentId: existing.payment_id };
+  }
+
   const order = await postJson('/api/create-order', { formId: args.formId });
   const keyId = String(order.key_id || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || '');
   const amount = Math.round(Number(order.amount));
@@ -100,6 +108,7 @@ export async function payForForm(args: {
             razorpay_payment_id: response.razorpay_payment_id,
             razorpay_signature: response.razorpay_signature,
             formId: args.formId,
+            email: args.prefill?.email || '',
           });
           resolve({ paymentRecordId: verified.payment_record_id, paymentId: verified.payment_id });
         } catch (err) {

@@ -713,6 +713,8 @@ export default function FormSubmitPage() {
           toast.error(
             err instanceof CheckoutCancelledError
               ? 'Payment cancelled. Your submission has not been saved.'
+              : err instanceof Error && /could not be verified/i.test(err.message)
+                ? 'The payment reached Razorpay, but the portal could not attach it. Refresh and submit once more. Do not pay a second time.'
               : err instanceof Error
                 ? err.message
                 : 'Payment could not be completed',
