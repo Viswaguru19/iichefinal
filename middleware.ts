@@ -80,6 +80,14 @@ export async function middleware(request: NextRequest) {
   }
 
   const isChatManifest = path === '/chat/manifest.webmanifest';
+  // Local preview of OneDrive folder access. Production always requires a login.
+  if (
+    process.env.NODE_ENV === 'development' &&
+    path.startsWith('/dashboard/documents') &&
+    request.nextUrl.searchParams.get('onedrive') === 'preview'
+  ) {
+    return NextResponse.next();
+  }
   const isProtected =
     path.startsWith('/dashboard') ||
     (path.startsWith('/chat') && !isChatManifest) ||

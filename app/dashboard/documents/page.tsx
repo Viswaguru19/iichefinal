@@ -21,6 +21,9 @@ import {
   openIndexedDocument,
   syncPortalDocumentLibrary,
 } from '@/lib/portal-document-index';
+import OnedriveLibraries from '@/components/documents/OnedriveLibraries';
+import { isCurrentOfficePost } from '@/lib/user-approval';
+import type { OnedriveAccess } from '@/lib/onedrive-libraries';
 
 type CommitteeRow = { id: string; name: string; active?: boolean | null };
 type EventRow = { id: string; title: string; committee_id?: string | null };
@@ -63,6 +66,7 @@ export default function DocumentsPage() {
   const [loading, setLoading] = useState(false);
   const [pageLoading, setPageLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  const [driveAccess, setDriveAccess] = useState<OnedriveAccess | null>(null);
   const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
 
@@ -171,20 +175,44 @@ export default function DocumentsPage() {
 
   useEffect(() => {
     void (async () => {
+      const devPreview =
+        process.env.NODE_ENV === 'development' &&
+        new URLSearchParams(window.location.search).get('onedrive') === 'preview';
       const {
         data: { user },
       } = await supabase.auth.getUser();
       if (!user) {
+        if (devPreview) {
+          setDriveAccess({ isOfficeBearer: false, isFaculty: false, isAdmin: false, executiveRole: null, committeeNames: [] });
+          setPageLoading(false);
+          return;
+        }
         router.push('/login');
         return;
       }
 
-      const [{ data: userComs }, { data: allComs }] = await Promise.all([
-        supabase.from('committee_members').select('committee_id').eq('user_id', user.id),
+      const [{ data: userComs }, { data: allComs }, { data: profile }] = await Promise.all([
+        supabase.from('committee_members').select('committee_id, committees(name)').eq('user_id', user.id),
         supabase.from('committees').select('id, name, active').eq('type', 'regular').order('name'),
+        supabase.from('profiles').select('executive_role, is_faculty, is_admin').eq('id', user.id).maybeSingle(),
       ]);
-      setUserCommitteeIds((userComs || []).map((c: { committee_id: string }) => c.committee_id));
+      const memberships = (userComs || []) as { committee_id: string; committees?: { name?: string | null } | { name?: string | null }[] | null }[];
+      setUserCommitteeIds(memberships.map((c) => c.committee_id));
       setCommittees(allComs || []);
+      const committeeNames = memberships
+        .map((row) => {
+          const joined = row.committees;
+          const record = Array.isArray(joined) ? joined[0] : joined;
+          return record?.name || '';
+        })
+        .filter(Boolean);
+      setDriveAccess({
+        isOfficeBearer: isCurrentOfficePost(profile?.executive_role),
+        isFaculty: profile?.is_faculty === true,
+        isAdmin: profile?.is_admin === true,
+        executiveRole: profile?.executive_role || null,
+        committeeNames,
+      });
 
       setSyncing(true);
       try {
@@ -320,6 +348,9 @@ export default function DocumentsPage() {
       <PageHeader title="Documents" gradientTitle />
 
       <div className="max-w-7xl mx-auto px-4 py-8 relative z-10">
+        {driveAccess && (
+          <OnedriveLibraries access={driveAccess} />
+        )}
         <div className="premium-card rounded-2xl p-1.5 sm:p-2 mb-6 flex gap-1.5 sm:gap-2 w-full max-w-full overflow-x-auto mobile-clean-scroll">
           <button
             type="button"
