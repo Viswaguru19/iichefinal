@@ -21,7 +21,7 @@ import {
   openIndexedDocument,
   syncPortalDocumentLibrary,
 } from '@/lib/portal-document-index';
-import OnedriveLibraries from '@/components/documents/OnedriveLibraries';
+import OnedriveLibraries, { openSavedOnedrive } from '@/components/documents/OnedriveLibraries';
 import { isCurrentOfficePost } from '@/lib/user-approval';
 import type { OnedriveAccess } from '@/lib/onedrive-libraries';
 
@@ -67,6 +67,7 @@ export default function DocumentsPage() {
   const [pageLoading, setPageLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [driveAccess, setDriveAccess] = useState<OnedriveAccess | null>(null);
+  const [docSection, setDocSection] = useState<'onedrive' | 'portal'>('portal');
   const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
 
@@ -348,9 +349,30 @@ export default function DocumentsPage() {
       <PageHeader title="Documents" gradientTitle />
 
       <div className="max-w-7xl mx-auto px-4 py-8 relative z-10">
-        {driveAccess && (
+        <div className="premium-card rounded-2xl p-1.5 sm:p-2 mb-6 flex gap-1.5 sm:gap-2 w-full max-w-full overflow-x-auto mobile-clean-scroll">
+          <button
+            type="button"
+            onClick={() => {
+              setDocSection('onedrive');
+              if (driveAccess) openSavedOnedrive(driveAccess);
+            }}
+            className={`px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 ${docSection === 'onedrive' ? 'bg-indigo-600 text-white' : 'text-gray-600 hover:bg-white/70'}`}
+          >
+            OneDrive documents
+          </button>
+          <button
+            type="button"
+            onClick={() => setDocSection('portal')}
+            className={`px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 ${docSection === 'portal' ? 'bg-indigo-600 text-white' : 'text-gray-600 hover:bg-white/70'}`}
+          >
+            Portal documents
+          </button>
+        </div>
+        {docSection === 'onedrive' && driveAccess && (
           <OnedriveLibraries access={driveAccess} />
         )}
+        {docSection === 'portal' && (
+        <>
         <div className="premium-card rounded-2xl p-1.5 sm:p-2 mb-6 flex gap-1.5 sm:gap-2 w-full max-w-full overflow-x-auto mobile-clean-scroll">
           <button
             type="button"
@@ -683,6 +705,8 @@ export default function DocumentsPage() {
               </div>
             </div>
           </>
+        )}
+        </>
         )}
       </div>
     </div>

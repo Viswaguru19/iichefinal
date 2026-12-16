@@ -103,37 +103,28 @@ export function seesIicheAvvu(access: OnedriveAccess): boolean {
   return access.executiveRole === 'secretary' || access.executiveRole === 'treasurer';
 }
 
-export function onedriveFoldersFor(access: OnedriveAccess, libraries = ONEDRIVE_LIBRARIES): OnedriveLibrary[] {
-  const seeAllWings = access.isOfficeBearer;
+/** One folder for this login. Parent folders already contain the wings beneath them. */
+export function onedriveOpenTargets(access: OnedriveAccess, libraries = ONEDRIVE_LIBRARIES): OnedriveLibrary[] {
+  const ready = (key: string) => libraries.find((folder) => folder.key === key && folder.url);
+  if (seesStudentChapters(access)) {
+    const folder = ready('student-chapters');
+    return folder ? [folder] : [];
+  }
+  if (seesIicheAvvu(access)) {
+    const folder = ready('iiche-avvu');
+    return folder ? [folder] : [];
+  }
   const names = access.committeeNames.map((name) => name.toLowerCase());
   return libraries.filter((folder) => {
-    if (folder.audience === 'everyone') return true;
-    if (folder.audience === 'committee' && folder.committeeMatch) {
-      if (seeAllWings) return true;
-      const match = folder.committeeMatch.toLowerCase();
-      return names.some((name) => name.includes(match));
-    }
-    if (folder.audience === 'leadership') return seesStudentChapters(access);
-    if (folder.audience === 'officers') return seesIicheAvvu(access);
-    return false;
+    if (folder.audience !== 'committee' || !folder.committeeMatch || !folder.url) return false;
+    const match = folder.committeeMatch.toLowerCase();
+    return names.some((name) => name.includes(match));
   });
 }
 
 export function onedriveAccessLabel(access: OnedriveAccess): string {
-  const shared = 'Documentation and Liaison are open for everyone.';
-  const allWings = access.isOfficeBearer;
-  const chapters = seesStudentChapters(access);
-  const avvu = seesIicheAvvu(access);
-  if (allWings && chapters && avvu) {
-    return `${shared} This login also opens every committee folder, the Student Chapters folder, and the IIChE AVVU folder.`;
-  }
-  if (allWings && chapters) return `${shared} This login also opens every committee folder and the Student Chapters folder.`;
-  if (allWings && avvu) return `${shared} This login also opens every committee folder and the IIChE AVVU folder.`;
-  if (allWings) return `${shared} This login also opens every committee folder.`;
-  if (chapters && access.committeeNames.length > 0) {
-    return `${shared} This login also opens its committee folder and the Student Chapters folder.`;
-  }
-  if (chapters) return `${shared} This login also opens the Student Chapters folder.`;
-  if (access.committeeNames.length > 0) return `${shared} This login also opens its committee folder.`;
-  return shared;
+  if (seesStudentChapters(access)) return 'Opens the Student Chapters folder. The chapter and wing folders are inside it.';
+  if (seesIicheAvvu(access)) return 'Opens the IIChE AVVU folder. The wing folders are inside it.';
+  if (access.committeeNames.length > 0) return 'Opens your committee folder.';
+  return 'No OneDrive folder is assigned to this login yet.';
 }
