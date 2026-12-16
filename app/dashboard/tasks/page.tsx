@@ -10,6 +10,8 @@ import PageHeader from '@/components/PageHeader';
 import DashboardAtmosphere from '@/components/react-bits/DashboardAtmosphere';
 import { formatPortalDate, formatPortalDateTime } from '@/lib/portal-date';
 import { indexPortalDocument } from '@/lib/portal-document-index';
+import { eventLogisticsCommitteeId } from '@/lib/event-logistics';
+import { isCurrentOfficePost } from '@/lib/user-approval';
 
 export default function TasksPage() {
   const EC_COMMITTEE_ID = '00000000-0000-0000-0000-000000000001';
@@ -156,6 +158,7 @@ export default function TasksPage() {
       if (!userCommittee && !userProfile?.is_faculty && !userProfile?.is_admin) {
         throw new Error('You must be part of a committee to assign tasks');
       }
+      const logisticsCommitteeId = eventLogisticsCommitteeId((userProfile as any).committee_members);
       const generalSelectedUser = allUsers.find((u: any) => u.id === selectedAssignee) || null;
       const generalAssigneeCommitteeId = generalSelectedUser?.committee_members?.[0]?.committee_id || null;
       const assigneeCommitteeId = generalAssigneeCommitteeId;
@@ -171,6 +174,10 @@ export default function TasksPage() {
         throw new Error('Please select a committee for event task assignment');
       }
 
+      const assigningAsLogistics = taskKind === 'event' && !!logisticsCommitteeId && !isCurrentOfficePost(userProfile?.executive_role);
+      const approvedNow = assigningAsLogistics
+        ? false
+        : !!(userProfile?.is_faculty || userProfile?.is_admin || isExecutive);
       const { error } = await supabase
         .from('task_assignments')
         .insert({
@@ -185,14 +192,17 @@ export default function TasksPage() {
             taskKind === 'general'
               ? (generalAssignMode === 'individual' ? selectedAssignee : null)
               : null,
-          assigned_by_committee: userCommittee?.committee_id || selectedCommittee || assigneeCommitteeId || null,
+          assigned_by_committee:
+            taskKind === 'event' && logisticsCommitteeId
+              ? logisticsCommitteeId
+              : userCommittee?.committee_id || selectedCommittee || assigneeCommitteeId || null,
           assigned_by_user: user.id,
-          status: (userProfile?.is_faculty || userProfile?.is_admin || isExecutive) ? 'approved' : 'pending_ec_approval'
+          status: approvedNow ? 'approved' : 'pending_ec_approval'
         });
 
       if (error) throw error;
 
-      toast.success((userProfile?.is_faculty || userProfile?.is_admin || isExecutive) ? 'Task assigned and approved!' : 'Task assigned! Waiting for EC approval');
+      toast.success(approvedNow ? 'Task assigned and approved!' : 'Task assigned! Waiting for office bearer approval');
       setShowAssign(false);
       setTaskTitle('');
       setTaskDescription('');
@@ -536,7 +546,7 @@ export default function TasksPage() {
                       className="w-full px-4 py-2 border rounded-lg"
                     >
                       <option value="">Select event</option>
-                      {events.filter((e) => (userProfile?.is_faculty || userProfile?.is_admin || isExecutive) ? true : userCommittees.includes(e.committee_id)).map((e) => (
+                      {events.filter((e) => (userProfile?.is_faculty || userProfile?.is_admin || isExecutive || eventLogisticsCommitteeId(userProfile?.committee_members)) ? true : userCommittees.includes(e.committee_id)).map((e) => (
                         <option key={e.id} value={e.id}>
                           {e.title} ({e.committees?.name})
                         </option>
@@ -643,10 +653,10 @@ export default function TasksPage() {
                       placeholder="Provide details about the task..."
                     />
                   </div>
-                  {!(userProfile?.is_faculty || userProfile?.is_admin || isExecutive) && (
+                  {(!(userProfile?.is_faculty || userProfile?.is_admin || isExecutive) || (taskKind === 'event' && eventLogisticsCommitteeId(userProfile?.committee_members) && !isCurrentOfficePost(userProfile?.executive_role))) && (
                     <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
                       <p className="text-sm text-yellow-800">
-                        ℹ️ This task will be sent to EC for approval before being assigned to the committee.
+                        This task waits for office bearer approval before the committee can start it.
                       </p>
                     </div>
                   )}
@@ -655,7 +665,7 @@ export default function TasksPage() {
                     disabled={loading}
                     className="w-full btn-gradient-blue py-3 rounded-xl font-semibold disabled:opacity-50"
                   >
-                    {loading ? 'Assigning...' : (userProfile?.is_faculty || userProfile?.is_admin || isExecutive) ? 'Assign Task' : 'Assign Task (Pending EC Approval)'}
+                    {loading ? 'Assigning...' : (userProfile?.is_faculty || userProfile?.is_admin || isExecutive) && !(taskKind === 'event' && eventLogisticsCommitteeId(userProfile?.committee_members) && !isCurrentOfficePost(userProfile?.executive_role)) ? 'Assign Task' : 'Assign Task (Pending office bearer approval)'}
                   </button>
                 </form>
               </div>

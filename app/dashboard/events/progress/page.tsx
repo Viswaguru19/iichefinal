@@ -15,6 +15,8 @@ import { LinkedText } from '@/components/LinkedText';
 import EventFeedbackSummary from '@/components/events/EventFeedbackSummary';
 import { mapProfileDisplayNames, profileDisplayName } from '@/lib/profile-display-names';
 import { imageFilesFromList, uploadEventPhotoFiles } from '@/lib/event-photos';
+import { eventLogisticsCommitteeId } from '@/lib/event-logistics';
+import { isCurrentOfficePost } from '@/lib/user-approval';
 import EventPhotosDropZone from '@/components/events/EventPhotosDropZone';
 
 export const dynamic = 'force-dynamic';
@@ -66,7 +68,7 @@ export default function EventProgressPage() {
 
     const { data: profile } = await supabase
       .from('profiles')
-      .select('*, committee_members(committee_id)')
+      .select('*, committee_members(committee_id, committees(name))')
       .eq('id', user.id)
       .single();
     setCurrentUser(profile);
@@ -381,17 +383,17 @@ ${reportAdditionalDetails ? `## Additional Details\n${reportAdditionalDetails}` 
         .insert({
           event_id: selectedEvent.id,
           assigned_to_committee: selectedCommittee,
-          assigned_by_committee: currentUser.committee_members?.[0]?.committee_id || null,
+          assigned_by_committee: eventLogisticsCommitteeId(currentUser.committee_members) || currentUser.committee_members?.[0]?.committee_id || null,
           assigned_by_user: currentUser.id,
           title: taskTitle,
           description: taskDescription,
-          status: (currentUser?.is_faculty || currentUser?.is_admin || currentUser?.executive_role) ? 'approved' : 'pending_ec_approval',
+          status: isCurrentOfficePost(currentUser?.executive_role) ? 'approved' : 'pending_ec_approval',
           progress: 0
         });
 
       if (error) throw error;
 
-      toast.success((currentUser?.is_faculty || currentUser?.is_admin || currentUser?.executive_role) ? 'Task assigned.' : 'Task created. Waiting for EC approval.');
+      toast.success(isCurrentOfficePost(currentUser?.executive_role) ? 'Task assigned.' : 'Task created. Waiting for office bearer approval.');
       setShowTaskModal(false);
       setTaskTitle('');
       setTaskDescription('');
@@ -690,12 +692,23 @@ ${reportAdditionalDetails ? `## Additional Details\n${reportAdditionalDetails}` 
                         Click a task to see committee updates and documents.
                       </p>
                     </div>
-                    <button
-                      onClick={() => router.push(`/dashboard/event-detail/${selectedEvent.id}`)}
-                      className="btn-gradient-blue px-4 py-2 rounded-xl text-sm font-semibold"
-                    >
-                      Event details
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                      {eventLogisticsCommitteeId(currentUser?.committee_members) && (
+                        <button
+                          type="button"
+                          onClick={() => setShowTaskModal(true)}
+                          className="bg-indigo-600 text-white px-4 py-2 rounded-xl text-sm font-semibold"
+                        >
+                          Assign task
+                        </button>
+                      )}
+                      <button
+                        onClick={() => router.push(`/dashboard/event-detail/${selectedEvent.id}`)}
+                        className="btn-gradient-blue px-4 py-2 rounded-xl text-sm font-semibold"
+                      >
+                        Event details
+                      </button>
+                    </div>
                   </div>
                   {pendingForUs.length > 0 && (
                     <div className="mb-5 space-y-2">
@@ -873,6 +886,11 @@ ${reportAdditionalDetails ? `## Additional Details\n${reportAdditionalDetails}` 
                   className="w-full border border-gray-300 rounded-lg px-4 py-2"
                 />
               </div>
+              {!isCurrentOfficePost(currentUser?.executive_role) && (
+                <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">
+                  Office bearers still approve this task before the committee can start it.
+                </p>
+              )}
               <div className="flex gap-3">
                 <button
                   type="submit"
