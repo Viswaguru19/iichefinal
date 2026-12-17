@@ -33,6 +33,7 @@ import { findCommitteeIdByName, indexPortalDocument } from '@/lib/portal-documen
 import { computeEventOverallProgress, eventProgressTasks } from '@/lib/event-progress';
 import WavyEventProgressBar, { buildEventProgressMarks } from '@/components/events/WavyEventProgressBar';
 import { mapProfileDisplayNames, profileDisplayName } from '@/lib/profile-display-names';
+import { isPresidentOrVicePresident } from '@/lib/event-logistics';
 
 function taskSupportingDocHref(fileUrl: string) {
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
@@ -1973,8 +1974,11 @@ export default function EventDetailPage() {
                             <h5 className="font-bold text-gray-900 text-lg">{task.title}</h5>
                           )}
                           <p className="text-sm text-gray-600 mt-1">
-                            Assigned to: <span className="font-semibold">{task.assigned_to?.name}</span>
+                            Assigned to: <span className="font-semibold">{task.send_to_all ? 'Everyone, after approval' : task.assigned_to?.name}</span>
                           </p>
+                          {task.send_to_all && !isPresidentOrVicePresident(userProfile?.executive_role) && (
+                            <p className="text-sm text-amber-800 mt-2">Waiting for the president or the vice president. Either one can approve it.</p>
+                          )}
                         </div>
                         <span className="px-3 py-1 rounded-full text-xs font-bold bg-yellow-100 text-yellow-800 border border-yellow-300">
                           PENDING APPROVAL
@@ -2008,7 +2012,7 @@ export default function EventDetailPage() {
                         />
                       </div>
 
-                      {/* EC Approval Actions */}
+                      {(!task.send_to_all || isPresidentOrVicePresident(userProfile?.executive_role)) && (
                       <div className="mt-4 flex gap-2">
                         {isEditing ? (
                           <>
@@ -2056,6 +2060,7 @@ export default function EventDetailPage() {
                           </>
                         )}
                       </div>
+                      )}
                     </div>
                   );
                 })}

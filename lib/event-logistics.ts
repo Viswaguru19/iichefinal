@@ -1,3 +1,25 @@
+/** Event and Logistics can assign a task on a proposed or in-progress event. */
+export const LOGISTICS_TASK_EVENT_STATUSES = [
+  'review_by_cohead',
+  'pending_head_approval',
+  'pending_second_head_approval',
+  'pending_ec_approval',
+  'pending_faculty_approval',
+  'faculty_approved',
+  'active',
+  'in_progress',
+] as const;
+
+export function isPresidentOrVicePresident(role?: string | null): boolean {
+  return role === 'president' || role === 'vice_president';
+}
+
+export function logisticsEventStage(status?: string | null): string {
+  if (status === 'in_progress') return 'In progress';
+  if (status === 'active' || status === 'faculty_approved') return 'Approved';
+  return 'Proposed';
+}
+
 /** Event and Logistics Wing assigns work across committees on event progress. */
 export function isEventLogisticsCommittee(name?: string | null): boolean {
   const label = (name || '').toLowerCase();

@@ -15,8 +15,7 @@ import { LinkedText } from '@/components/LinkedText';
 import EventFeedbackSummary from '@/components/events/EventFeedbackSummary';
 import { mapProfileDisplayNames, profileDisplayName } from '@/lib/profile-display-names';
 import { imageFilesFromList, uploadEventPhotoFiles } from '@/lib/event-photos';
-import { eventLogisticsCommitteeId } from '@/lib/event-logistics';
-import { isCurrentOfficePost } from '@/lib/user-approval';
+import { LOGISTICS_TASK_EVENT_STATUSES, eventLogisticsCommitteeId, logisticsEventStage } from '@/lib/event-logistics';
 import EventPhotosDropZone from '@/components/events/EventPhotosDropZone';
 
 export const dynamic = 'force-dynamic';
@@ -26,14 +25,12 @@ export default function EventProgressPage() {
   const [events, setEvents] = useState<any[]>([]);
   const [selectedEvent, setSelectedEvent] = useState<any>(null);
   const [tasks, setTasks] = useState<any[]>([]);
-  const [committees, setCommittees] = useState<any[]>([]);
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [showTaskModal, setShowTaskModal] = useState(false);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [selectedTask, setSelectedTask] = useState<any>(null);
   const [taskTitle, setTaskTitle] = useState('');
   const [taskDescription, setTaskDescription] = useState('');
-  const [selectedCommittee, setSelectedCommittee] = useState('');
   const [updateText, setUpdateText] = useState('');
   const [loading, setLoading] = useState(false);
   const [showTaskDetail, setShowTaskDetail] = useState(false);
@@ -90,11 +87,10 @@ export default function EventProgressPage() {
     // ============================================
     // EVENT PROGRESS VISIBILITY FILTER
     // ============================================
-    // Only show events AFTER EC final approval. Events must be 'active'.
-    // EC approval is the final step - no faculty approval needed.
-    // Events at earlier stages (pending_head_approval, pending_ec_approval, 
-    // rejected_by_head) should NOT appear here.
-    const { data: eventsData, error: eventsError } = await supabase
+    // Event and Logistics also sees proposed and in-progress events so they can assign a task.
+    // Everyone else still sees active events.
+    const logisticsId = eventLogisticsCommitteeId(profile?.committee_members);
+    let eventsQuery = supabase
       .from('events')
       .select(`
         *,
@@ -103,8 +99,11 @@ export default function EventProgressPage() {
         head_approver:head_approved_by(name),
         faculty_approver:faculty_approved_by(name)
       `)
-      .eq('status', 'active')
       .order('event_date', { ascending: false });
+    eventsQuery = logisticsId
+      ? eventsQuery.in('status', [...LOGISTICS_TASK_EVENT_STATUSES])
+      : eventsQuery.eq('status', 'active');
+    const { data: eventsData, error: eventsError } = await eventsQuery;
 
     // Debug logging
     console.log('=== EVENT PROGRESS DEBUG ===');
@@ -115,14 +114,6 @@ export default function EventProgressPage() {
     console.log('===========================');
 
     setEvents(eventsData || []);
-
-    const { data: comms } = await supabase
-      .from('committees')
-      .select('id, name')
-      .eq('type', 'regular')
-      .eq('active', true)
-      .order('name');
-    setCommittees(comms || []);
   }
 
   async function loadTasks(eventId: string) {
@@ -170,6 +161,7 @@ export default function EventProgressPage() {
   }
 
   function committeeNameOf(task: any) {
+    if (task.send_to_all) return 'Everyone';
     return task.assigned_committee?.name || task.assigned_to?.name || 'Unassigned';
   }
 
@@ -382,22 +374,22 @@ ${reportAdditionalDetails ? `## Additional Details\n${reportAdditionalDetails}` 
         .from('task_assignments')
         .insert({
           event_id: selectedEvent.id,
-          assigned_to_committee: selectedCommittee,
+          assigned_to_committee: null,
           assigned_by_committee: eventLogisticsCommitteeId(currentUser.committee_members) || currentUser.committee_members?.[0]?.committee_id || null,
           assigned_by_user: currentUser.id,
           title: taskTitle,
           description: taskDescription,
-          status: isCurrentOfficePost(currentUser?.executive_role) ? 'approved' : 'pending_ec_approval',
+          status: 'pending_ec_approval',
+          send_to_all: true,
           progress: 0
         });
 
       if (error) throw error;
 
-      toast.success(isCurrentOfficePost(currentUser?.executive_role) ? 'Task assigned.' : 'Task created. Waiting for office bearer approval.');
+      toast.success('Task sent to the president and vice president. Either one can approve it.');
       setShowTaskModal(false);
       setTaskTitle('');
       setTaskDescription('');
-      setSelectedCommittee('');
       loadTasks(selectedEvent.id);
     } catch (error: any) {
       toast.error(error.message);
@@ -570,7 +562,7 @@ ${reportAdditionalDetails ? `## Additional Details\n${reportAdditionalDetails}` 
         <div className="grid md:grid-cols-3 gap-6">
           {/* Events List */}
           <div className="premium-panel rounded-xl shadow-lg p-6">
-            <h2 className="font-bold text-gray-900 mb-4 text-lg">Active Events</h2>
+            <h2 className="font-bold text-gray-900 mb-4 text-lg">{eventLogisticsCommitteeId(currentUser?.committee_members) ? 'Proposed and in progress' : 'Active Events'}</h2>
             <div className="space-y-2">
               {events.map((event) => (
                 <div key={event.id} className="relative group">
@@ -587,7 +579,7 @@ ${reportAdditionalDetails ? `## Additional Details\n${reportAdditionalDetails}` 
                       event.status === 'faculty_approved' ? 'bg-blue-100 text-blue-800' :
                         'bg-yellow-100 text-yellow-800'
                       }`}>
-                      {event.status.replace(/_/g, ' ').toUpperCase()}
+                      {eventLogisticsCommitteeId(currentUser?.committee_members) ? logisticsEventStage(event.status) : event.status.replace(/_/g, ' ').toUpperCase()}
                     </span>
                   </button>
                   {isAdmin && (
@@ -626,7 +618,7 @@ ${reportAdditionalDetails ? `## Additional Details\n${reportAdditionalDetails}` 
                     </div>
                     {pendingForUs.length > 0 && (
                       <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                        {pendingForUs.length} task{pendingForUs.length === 1 ? '' : 's'} pending EC approval. Only your committee can see these until they are approved.
+                        {pendingForUs.length} task{pendingForUs.length === 1 ? '' : 's'} waiting for the president or vice president. Either one can approve, then it goes to everyone.
                       </div>
                     )}
                   </div>
@@ -712,7 +704,7 @@ ${reportAdditionalDetails ? `## Additional Details\n${reportAdditionalDetails}` 
                   </div>
                   {pendingForUs.length > 0 && (
                     <div className="mb-5 space-y-2">
-                      <h4 className="text-xs font-semibold uppercase tracking-wider text-amber-600">Pending EC approval</h4>
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-amber-600">Waiting for the president or vice president</h4>
                       {pendingForUs.map((task) => {
                         const editing = taskDraft?.id === task.id;
                         return (
@@ -734,7 +726,7 @@ ${reportAdditionalDetails ? `## Additional Details\n${reportAdditionalDetails}` 
                               <div className="flex items-start justify-between gap-3">
                                 <div className="min-w-0">
                                   <p className="font-semibold text-gray-900">{task.title}</p>
-                                  <p className="text-xs text-amber-700 mt-1">Pending EC approval · {committeeNameOf(task)}</p>
+                                  <p className="text-xs text-amber-700 mt-1">Waiting for the president or vice president · {committeeNameOf(task)}</p>
                                   {task.deadline && <p className="text-xs text-gray-500 mt-1">Deadline {formatPortalDate(task.deadline)}</p>}
                                 </div>
                                 <div className="flex shrink-0 gap-2">
@@ -853,20 +845,9 @@ ${reportAdditionalDetails ? `## Additional Details\n${reportAdditionalDetails}` 
           <div className="bg-white rounded-xl p-6 max-w-md w-full">
             <h2 className="text-xl font-bold text-gray-900 mb-4">Assign Task</h2>
             <form onSubmit={createTask} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Committee *</label>
-                <select
-                  value={selectedCommittee}
-                  onChange={(e) => setSelectedCommittee(e.target.value)}
-                  required
-                  className="w-full border border-gray-300 rounded-lg px-4 py-2"
-                >
-                  <option value="">Select committee</option>
-                  {committees.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
-                  ))}
-                </select>
-              </div>
+              <p className="text-sm text-indigo-900 bg-indigo-50 border border-indigo-200 rounded-lg p-3">
+                This goes to the president and the vice president. Either one can approve it, and then it is sent to everyone.
+              </p>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Task Title *</label>
                 <input
@@ -886,11 +867,6 @@ ${reportAdditionalDetails ? `## Additional Details\n${reportAdditionalDetails}` 
                   className="w-full border border-gray-300 rounded-lg px-4 py-2"
                 />
               </div>
-              {!isCurrentOfficePost(currentUser?.executive_role) && (
-                <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">
-                  Office bearers still approve this task before the committee can start it.
-                </p>
-              )}
               <div className="flex gap-3">
                 <button
                   type="submit"

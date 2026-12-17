@@ -10,8 +10,7 @@ import PageHeader from '@/components/PageHeader';
 import DashboardAtmosphere from '@/components/react-bits/DashboardAtmosphere';
 import { formatPortalDate, formatPortalDateTime } from '@/lib/portal-date';
 import { indexPortalDocument } from '@/lib/portal-document-index';
-import { eventLogisticsCommitteeId } from '@/lib/event-logistics';
-import { isCurrentOfficePost } from '@/lib/user-approval';
+import { LOGISTICS_TASK_EVENT_STATUSES, eventLogisticsCommitteeId, isPresidentOrVicePresident, logisticsEventStage } from '@/lib/event-logistics';
 
 export default function TasksPage() {
   const EC_COMMITTEE_ID = '00000000-0000-0000-0000-000000000001';
@@ -95,20 +94,18 @@ export default function TasksPage() {
       if (isExec) {
         // EC members see: tasks for their committees + tasks they assigned + tasks pending EC approval + tasks assigned directly to them
         tasksQuery = tasksQuery.or(
-          `assigned_to_committee.in.(${committeeList}),assigned_by_committee.in.(${committeeList}),status.eq.pending_ec_approval,assigned_to_user.eq.${user.id}`
+          `assigned_to_committee.in.(${committeeList}),assigned_by_committee.in.(${committeeList}),status.eq.pending_ec_approval,assigned_to_user.eq.${user.id},and(send_to_all.eq.true,status.not.in.(pending_ec_approval,rejected))`
         );
       } else {
         tasksQuery = tasksQuery.or(
-          `assigned_to_committee.in.(${committeeList}),assigned_by_committee.in.(${committeeList}),assigned_to_user.eq.${user.id}`
+          `assigned_to_committee.in.(${committeeList}),assigned_by_committee.in.(${committeeList}),assigned_to_user.eq.${user.id},and(send_to_all.eq.true,status.not.in.(pending_ec_approval,rejected))`
         );
       }
     } else if (isExec) {
       // EC-only member (no regular committee) — see pending EC approvals + tasks assigned directly to them
-      tasksQuery = tasksQuery.or(`status.eq.pending_ec_approval,assigned_to_user.eq.${user.id}`);
+      tasksQuery = tasksQuery.or(`status.eq.pending_ec_approval,assigned_to_user.eq.${user.id},and(send_to_all.eq.true,status.not.in.(pending_ec_approval,rejected))`);
     } else {
-      setTasks([]);
-      setPageLoading(false);
-      return;
+      tasksQuery = tasksQuery.or(`assigned_to_user.eq.${user.id},and(send_to_all.eq.true,status.not.in.(pending_ec_approval,rejected))`);
     }
 
     const { data: tasksData, error: tasksError } = await tasksQuery;
@@ -119,11 +116,11 @@ export default function TasksPage() {
 
     setTasks(tasksData || []);
 
-    // Load active/in_progress events for task assignment
+    const logisticsCommitteeId = eventLogisticsCommitteeId((profile as any)?.committee_members);
     const { data: eventsData } = await supabase
       .from('events')
       .select('id, title, event_date, status, committee_id, committees(name)')
-      .in('status', ['active', 'in_progress']);
+      .in('status', logisticsCommitteeId ? [...LOGISTICS_TASK_EVENT_STATUSES] : ['active', 'in_progress']);
     setEvents(eventsData || []);
 
     // Load committees
@@ -170,12 +167,12 @@ export default function TasksPage() {
         if (generalAssignMode === 'individual' && !selectedAssignee) {
           throw new Error('Please select an individual for general task assignment');
         }
-      } else if (!selectedCommittee) {
+      } else if (!logisticsCommitteeId && !selectedCommittee) {
         throw new Error('Please select a committee for event task assignment');
       }
 
-      const assigningAsLogistics = taskKind === 'event' && !!logisticsCommitteeId && !isCurrentOfficePost(userProfile?.executive_role);
-      const approvedNow = assigningAsLogistics
+      const logisticsEvent = taskKind === 'event' && !!logisticsCommitteeId;
+      const approvedNow = logisticsEvent
         ? false
         : !!(userProfile?.is_faculty || userProfile?.is_admin || isExecutive);
       const { error } = await supabase
@@ -185,9 +182,12 @@ export default function TasksPage() {
           title: taskTitle,
           description: taskDescription,
           assigned_to_committee:
-            taskKind === 'general'
+            logisticsEvent
+              ? null
+              : taskKind === 'general'
               ? (generalAssignMode === 'committee' ? selectedCommittee : (assigneeCommitteeId || null))
               : (selectedCommittee || null),
+          send_to_all: logisticsEvent,
           assigned_to_user:
             taskKind === 'general'
               ? (generalAssignMode === 'individual' ? selectedAssignee : null)
@@ -202,7 +202,13 @@ export default function TasksPage() {
 
       if (error) throw error;
 
-      toast.success(approvedNow ? 'Task assigned and approved!' : 'Task assigned! Waiting for office bearer approval');
+      toast.success(
+        logisticsEvent
+          ? 'Task sent to the president and vice president. Either one can approve it.'
+          : approvedNow
+            ? 'Task assigned and approved!'
+            : 'Task assigned! Waiting for office bearer approval',
+      );
       setShowAssign(false);
       setTaskTitle('');
       setTaskDescription('');
@@ -235,7 +241,7 @@ export default function TasksPage() {
 
       if (error) throw error;
 
-      toast.success('Task approved!');
+      toast.success(tasks.find((task) => task.id === taskId)?.send_to_all ? 'Approved. The task is now with everyone.' : 'Task approved!');
       loadData();
     } catch (error: any) {
       toast.error(error.message);
@@ -482,6 +488,7 @@ export default function TasksPage() {
   }
 
   function canUpdateTask(task: any) {
+    if (task.send_to_all && task.status !== 'pending_ec_approval' && task.status !== 'rejected') return true;
     // If a task is assigned to a specific person, only they can update it.
     if (task.assigned_to_user) return task.assigned_to_user === userProfile?.id;
     // Otherwise, members of the assigned committee can start/update/complete the task.
@@ -548,7 +555,7 @@ export default function TasksPage() {
                       <option value="">Select event</option>
                       {events.filter((e) => (userProfile?.is_faculty || userProfile?.is_admin || isExecutive || eventLogisticsCommitteeId(userProfile?.committee_members)) ? true : userCommittees.includes(e.committee_id)).map((e) => (
                         <option key={e.id} value={e.id}>
-                          {e.title} ({e.committees?.name})
+                          {e.title} ({e.committees?.name}){eventLogisticsCommitteeId(userProfile?.committee_members) ? ` · ${logisticsEventStage(e.status)}` : ''}
                         </option>
                       ))}
                     </select>
@@ -578,16 +585,23 @@ export default function TasksPage() {
                       </select>
                     </div>
                   )}
-                  <div>
+                  {taskKind === 'event' && eventLogisticsCommitteeId(userProfile?.committee_members) ? (
+                    <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-3">
+                      <p className="text-sm text-indigo-900">
+                        This goes to the president and the vice president. Either one can approve it, and then it is sent to everyone.
+                      </p>
+                    </div>
+                  ) : null}
+                  {!(taskKind === 'event' && eventLogisticsCommitteeId(userProfile?.committee_members)) && <div>
                     <label className="block text-sm font-medium mb-2">
                       Assign to Committee
-                      {taskKind === 'event' || (taskKind === 'general' && generalAssignMode === 'committee') ? ' *' : ''}
+                      {(taskKind === 'event' && !eventLogisticsCommitteeId(userProfile?.committee_members)) || (taskKind === 'general' && generalAssignMode === 'committee') ? ' *' : ''}
                     </label>
                     <select
                       value={selectedCommittee}
                       onChange={(e) => setSelectedCommittee(e.target.value)}
-                      required={taskKind === 'event' || (taskKind === 'general' && generalAssignMode === 'committee')}
-                      disabled={taskKind === 'general' && generalAssignMode === 'individual'}
+                      required={(taskKind === 'event' && !eventLogisticsCommitteeId(userProfile?.committee_members)) || (taskKind === 'general' && generalAssignMode === 'committee')}
+                      disabled={(taskKind === 'general' && generalAssignMode === 'individual') || (taskKind === 'event' && !!eventLogisticsCommitteeId(userProfile?.committee_members))}
                       className="w-full px-4 py-2 border rounded-lg"
                     >
                       <option value="">Select committee</option>
@@ -595,7 +609,7 @@ export default function TasksPage() {
                         <option key={c.id} value={c.id}>{c.name}</option>
                       ))}
                     </select>
-                  </div>
+                  </div>}
                   {taskKind === 'general' && (
                     <div>
                       <label className="block text-sm font-medium mb-2">Assign to Individual (Optional)</label>
@@ -653,7 +667,7 @@ export default function TasksPage() {
                       placeholder="Provide details about the task..."
                     />
                   </div>
-                  {(!(userProfile?.is_faculty || userProfile?.is_admin || isExecutive) || (taskKind === 'event' && eventLogisticsCommitteeId(userProfile?.committee_members) && !isCurrentOfficePost(userProfile?.executive_role))) && (
+                  {!(userProfile?.is_faculty || userProfile?.is_admin || isExecutive) && !(taskKind === 'event' && eventLogisticsCommitteeId(userProfile?.committee_members)) && (
                     <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
                       <p className="text-sm text-yellow-800">
                         This task waits for office bearer approval before the committee can start it.
@@ -665,7 +679,7 @@ export default function TasksPage() {
                     disabled={loading}
                     className="w-full btn-gradient-blue py-3 rounded-xl font-semibold disabled:opacity-50"
                   >
-                    {loading ? 'Assigning...' : (userProfile?.is_faculty || userProfile?.is_admin || isExecutive) && !(taskKind === 'event' && eventLogisticsCommitteeId(userProfile?.committee_members) && !isCurrentOfficePost(userProfile?.executive_role)) ? 'Assign Task' : 'Assign Task (Pending office bearer approval)'}
+                    {loading ? 'Assigning...' : taskKind === 'event' && eventLogisticsCommitteeId(userProfile?.committee_members) ? 'Send for president or vice president approval' : (userProfile?.is_faculty || userProfile?.is_admin || isExecutive) ? 'Assign Task' : 'Assign Task (Pending office bearer approval)'}
                   </button>
                 </form>
               </div>
@@ -680,7 +694,7 @@ export default function TasksPage() {
               }).map((task) => {
                 const canUpdate = canUpdateTask(task);
                 const canEditAssignment = canManageAssignment(task);
-                const canECReview = isExecutive && task.status === 'pending_ec_approval';
+                const canECReview = task.status === 'pending_ec_approval' && (task.send_to_all ? isPresidentOrVicePresident(userProfile?.executive_role) : isExecutive);
                 const statusColors = {
                   pending_ec_approval: 'bg-yellow-100 text-yellow-800',
                   approved: 'bg-blue-100 text-blue-800',
@@ -695,9 +709,9 @@ export default function TasksPage() {
                     {canECReview && (
                       <div className="mb-4 p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
                         <p className="text-sm font-semibold text-yellow-900 mb-2">
-                          ⚠️ Pending EC Approval
+                          {task.send_to_all ? 'Waiting for the president or vice president. Either one can approve, then it goes to everyone.' : 'Pending EC Approval'}
                         </p>
-                        <div className="mb-3">
+                        {!task.send_to_all && <div className="mb-3">
                           <label className="block text-xs font-medium text-yellow-800 mb-1">Reassign to committee (optional)</label>
                           <select
                             defaultValue={task.assigned_to_committee}
@@ -715,7 +729,7 @@ export default function TasksPage() {
                               <option key={c.id} value={c.id}>{c.name}</option>
                             ))}
                           </select>
-                        </div>
+                        </div>}
                         <div className="flex gap-2">
                           <button
                             onClick={() => handleECApprove(task.id)}
@@ -774,14 +788,14 @@ export default function TasksPage() {
                           <h3 className="text-lg sm:text-xl font-bold text-gray-900 break-words">{task.title}</h3>
                         )}
                         <p className="text-sm text-gray-600 break-words">
-                          Assigned to: <span className="font-semibold">{task.assigned_to?.name}</span>
+                          Assigned to: <span className="font-semibold">{task.send_to_all ? 'Everyone' : task.assigned_to?.name}</span>
                           {task.assignee?.name ? (
                             <span className="ml-2 text-xs text-indigo-700 font-semibold">
                               (Individual: {task.assignee.name})
                             </span>
                           ) : null}
                         </p>
-                        {isExecutive && task.status !== 'completed' && (
+                        {isExecutive && !task.send_to_all && task.status !== 'completed' && (
                           <select
                             className="mt-2 w-full sm:w-auto text-xs border border-gray-200 rounded-lg px-2 py-1.5 bg-white"
                             defaultValue={task.assigned_to_committee}
