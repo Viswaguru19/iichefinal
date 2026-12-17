@@ -21,7 +21,7 @@ import {
   openIndexedDocument,
   syncPortalDocumentLibrary,
 } from '@/lib/portal-document-index';
-import OnedriveLibraries, { openSavedOnedrive } from '@/components/documents/OnedriveLibraries';
+import OnedriveLibraries from '@/components/documents/OnedriveLibraries';
 import { isCurrentOfficePost } from '@/lib/user-approval';
 import type { OnedriveAccess } from '@/lib/onedrive-libraries';
 
@@ -352,10 +352,7 @@ export default function DocumentsPage() {
         <div className="premium-card rounded-2xl p-1.5 sm:p-2 mb-6 flex gap-1.5 sm:gap-2 w-full max-w-full overflow-x-auto mobile-clean-scroll">
           <button
             type="button"
-            onClick={() => {
-              setDocSection('onedrive');
-              if (driveAccess) openSavedOnedrive(driveAccess);
-            }}
+            onClick={() => setDocSection('onedrive')}
             className={`px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 ${docSection === 'onedrive' ? 'bg-indigo-600 text-white' : 'text-gray-600 hover:bg-white/70'}`}
           >
             OneDrive documents
