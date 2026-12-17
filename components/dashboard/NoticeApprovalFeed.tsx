@@ -10,6 +10,8 @@ import {
   PROPOSAL_STAGE,
   type NormalizedProposalThresholds,
 } from '@/lib/proposal-workflow-rules';
+import { isPresidentOrVicePresident } from '@/lib/event-logistics';
+import { notifyFaculty } from '@/lib/wing-duties';
 
 type ProposalRow = {
   id: string;
@@ -23,6 +25,7 @@ type ProposalRow = {
 type PosterRow = {
   id: string;
   title: string | null;
+  stage: 'leadership' | 'faculty';
   committees?: { name?: string | null } | { name?: string | null }[] | null;
 };
 
@@ -117,6 +120,16 @@ export default function NoticeApprovalFeed({ onCount }: { onCount?: (count: numb
     });
     setProposals(visible);
 
+    const posterLists: PosterRow[] = [];
+    if (isPresidentOrVicePresident(profile?.executive_role)) {
+      const { data: leadershipPosters } = await supabase
+        .from('events')
+        .select('id, title, committees(name)')
+        .eq('poster_status', 'pending_president_approval')
+        .order('updated_at', { ascending: false })
+        .limit(6);
+      posterLists.push(...((leadershipPosters || []) as Omit<PosterRow, 'stage'>[]).map((row) => ({ ...row, stage: 'leadership' as const })));
+    }
     if (isFaculty) {
       const { data: posterRows } = await supabase
         .from('events')
@@ -124,10 +137,9 @@ export default function NoticeApprovalFeed({ onCount }: { onCount?: (count: numb
         .eq('poster_status', 'pending_faculty_approval')
         .order('updated_at', { ascending: false })
         .limit(6);
-      setPosters((posterRows || []) as PosterRow[]);
-    } else {
-      setPosters([]);
+      posterLists.push(...((posterRows || []) as Omit<PosterRow, 'stage'>[]).map((row) => ({ ...row, stage: 'faculty' as const })));
     }
+    setPosters(posterLists);
   }, [supabase]);
 
   useEffect(() => {
@@ -245,14 +257,29 @@ export default function NoticeApprovalFeed({ onCount }: { onCount?: (count: numb
     setBusyId(row.id);
     try {
       const { data: { user } } = await supabase.auth.getUser();
-      const { error } = await supabase.from('events').update({
-        poster_status: 'approved',
-        poster_faculty_notes: null,
-        poster_faculty_reviewed_at: new Date().toISOString(),
-        poster_faculty_reviewed_by: user?.id,
-      }).eq('id', row.id);
-      if (error) throw error;
-      toast.success('Poster approved');
+      if (row.stage === 'leadership') {
+        const { error } = await supabase.from('events').update({
+          poster_status: 'pending_faculty_approval',
+        }).eq('id', row.id);
+        if (error) throw error;
+        await notifyFaculty(supabase, {
+          type: 'poster_approval',
+          title: 'Poster waiting for faculty',
+          message: `The poster for "${row.title || 'an event'}" was approved by the president or vice president and now needs faculty approval.`,
+          link: `/dashboard/event-detail/${row.id}`,
+          related_id: row.id,
+        });
+        toast.success('Approved. Sent to faculty.');
+      } else {
+        const { error } = await supabase.from('events').update({
+          poster_status: 'approved',
+          poster_faculty_notes: null,
+          poster_faculty_reviewed_at: new Date().toISOString(),
+          poster_faculty_reviewed_by: user?.id,
+        }).eq('id', row.id);
+        if (error) throw error;
+        toast.success('Poster approved');
+      }
       await load();
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : 'Could not approve poster');
@@ -323,7 +350,9 @@ export default function NoticeApprovalFeed({ onCount }: { onCount?: (count: numb
       ))}
       {posters.map((row) => (
         <div key={row.id} className="rounded-xl border border-gray-200 bg-white px-3 py-3">
-          <p className="text-[11px] font-bold uppercase tracking-wide text-amber-700">Poster to approve</p>
+          <p className="text-[11px] font-bold uppercase tracking-wide text-amber-700">
+            {row.stage === 'leadership' ? 'Poster for the president or vice president' : 'Poster for faculty'}
+          </p>
           <p className="text-sm font-semibold text-gray-900 mt-1">{row.title || 'Event'}</p>
           <p className="text-xs text-gray-500 mt-0.5">{wingName(row)}</p>
           <div className="flex flex-wrap gap-2 mt-3">

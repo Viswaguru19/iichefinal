@@ -28,12 +28,12 @@ import { isPortalAdmin } from '@/lib/permissions';
 import { canSendEventParticipantEmail } from '@/lib/member-profile-edit';
 import { insertPortalNotifications } from '@/lib/portal-notifications-client';
 import { eventEndFromDay, formatEventDays, formatPortalDate, formatPortalDateTime, istDayKey } from '@/lib/portal-date';
-import { notifyAllPortalUsers } from '@/lib/portal-notify-helpers';
 import { findCommitteeIdByName, indexPortalDocument } from '@/lib/portal-document-index';
 import { computeEventOverallProgress, eventProgressTasks } from '@/lib/event-progress';
 import WavyEventProgressBar, { buildEventProgressMarks } from '@/components/events/WavyEventProgressBar';
 import { mapProfileDisplayNames, profileDisplayName } from '@/lib/profile-display-names';
 import { isPresidentOrVicePresident } from '@/lib/event-logistics';
+import { canWriteEventReport, isMultimediaMembership, notifyFaculty, notifyMultimedia, notifyPresidentAndVicePresident } from '@/lib/wing-duties';
 
 function taskSupportingDocHref(fileUrl: string) {
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
@@ -737,15 +737,8 @@ export default function EventDetailPage() {
     setIsEC(isExecutive);
     setIsFaculty(profile?.is_faculty === true || profile?.is_admin === true);
 
-    const graphicsCommittee = profile?.committee_members?.find(
-      (m: any) => m.committees?.name?.toLowerCase().includes('graphics')
-    );
-    setIsGraphics(!!graphicsCommittee);
-
-    const editorialCommittee = profile?.committee_members?.find(
-      (m: any) => m.committees?.name?.toLowerCase().includes('editorial')
-    );
-    setIsEditorial(!!editorialCommittee);
+    setIsGraphics(isMultimediaMembership(profile?.committee_members));
+    setIsEditorial(canWriteEventReport(profile?.committee_members) || profile?.is_admin === true);
   }
 
   async function saveEventMeta() {
@@ -1115,8 +1108,6 @@ export default function EventDetailPage() {
     if (!event) return;
 
     const { data: { user } } = await supabase.auth.getUser();
-    const autoApprove = isPortalAdmin(userProfile);
-
     const fileExt = file.name.split('.').pop();
     const fileName = `${event.id}-${Date.now()}.${fileExt}`;
     const filePath = `event-posters/${fileName}`;
@@ -1130,21 +1121,13 @@ export default function EventDetailPage() {
       return;
     }
 
-    const posterUpdate = autoApprove
-      ? {
-          poster_url: filePath,
-          poster_status: 'approved',
-          poster_faculty_notes: null,
-          poster_faculty_reviewed_at: new Date().toISOString(),
-          poster_faculty_reviewed_by: user?.id ?? null,
-        }
-      : {
-          poster_url: filePath,
-          poster_status: 'pending_faculty_approval',
-          poster_faculty_notes: null,
-          poster_faculty_reviewed_at: null,
-          poster_faculty_reviewed_by: null,
-        };
+    const posterUpdate = {
+      poster_url: filePath,
+      poster_status: 'pending_president_approval',
+      poster_faculty_notes: null,
+      poster_faculty_reviewed_at: null,
+      poster_faculty_reviewed_by: null,
+    };
 
     const { error: updateError } = await supabase
       .from('events')
@@ -1155,36 +1138,16 @@ export default function EventDetailPage() {
       await supabase.from('events').update({ poster_url: filePath }).eq('id', event.id);
     }
 
-    if (!autoApprove) {
-      const { data: facultyMembers } = await supabase
-        .from('profiles')
-        .select('id')
-        .eq('is_faculty', true);
+    await notifyPresidentAndVicePresident(supabase, {
+      type: 'poster_approval',
+      title: 'Poster waiting for approval',
+      message: `Multimedia uploaded a poster for "${event.title}". Either the president or the vice president can approve it.`,
+      link: `/dashboard/event-detail/${event.id}`,
+      related_id: event.id,
+    });
+    toast.success('Poster uploaded. Sent to the president and vice president.');
 
-      if (facultyMembers && facultyMembers.length > 0) {
-        const notifications = facultyMembers.map((f: any) => ({
-          user_id: f.id,
-          type: 'poster_approval',
-          title: 'Poster Pending Approval 🎨',
-          message: `A poster for "${event.title}" has been uploaded by the Graphics team and needs your approval.`,
-          link: `/dashboard/event-detail/${event.id}`,
-          metadata: { event_id: event.id },
-        }));
-        await insertPortalNotifications(supabase, notifications);
-      }
-      toast.success('Poster uploaded! Sent to faculty for approval.');
-    } else {
-      await notifyAllPortalUsers(supabase, {
-        type: 'poster',
-        title: 'Event poster published',
-        message: `Poster for "${event.title}" is now live after approval.`,
-        link: `/dashboard/event-detail/${event.id}`,
-        related_id: event.id,
-      });
-      toast.success('Poster uploaded and published — visible to everyone.');
-    }
-
-    const graphicsId = await findCommitteeIdByName(supabase, 'graphics');
+    const graphicsId = await findCommitteeIdByName(supabase, 'multimedia') || await findCommitteeIdByName(supabase, 'graphics');
     void indexPortalDocument(supabase, {
       title: `Poster: ${event.title}`,
       fileUrl: filePath,
@@ -1200,20 +1163,34 @@ export default function EventDetailPage() {
   }
 
   async function notifyGraphicsCommittee(eventId: string, title: string, body: string) {
-    const { data: comm } = await supabase.from('committees').select('id').ilike('name', '%graphics%').limit(1).maybeSingle();
-    if (!comm?.id) return;
-    const { data: members } = await supabase.from('committee_members').select('user_id').eq('committee_id', comm.id);
-    if (!members?.length) return;
-    await insertPortalNotifications(
-      supabase,
-      members.map((m: any) => ({
-        user_id: m.user_id,
-        type: 'poster_feedback',
-        title,
-        message: body,
-        link: `/dashboard/event-detail/${eventId}`,
-      })),
-    );
+    await notifyMultimedia(supabase, {
+      type: 'poster_feedback',
+      title,
+      message: body,
+      link: `/dashboard/event-detail/${eventId}`,
+      related_id: eventId,
+    });
+  }
+
+  async function approvePosterAsLeadership() {
+    if (!event) return;
+    const { error } = await supabase
+      .from('events')
+      .update({ poster_status: 'pending_faculty_approval' })
+      .eq('id', event.id);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    await notifyFaculty(supabase, {
+      type: 'poster_approval',
+      title: 'Poster waiting for faculty',
+      message: `The poster for "${event.title}" was approved by the president or vice president and now needs faculty approval.`,
+      link: `/dashboard/event-detail/${event.id}`,
+      related_id: event.id,
+    });
+    toast.success('Approved. Sent to faculty.');
+    loadEventDetails();
   }
 
   async function approvePosterAsFaculty() {
@@ -1241,7 +1218,7 @@ export default function EventDetailPage() {
     if (!event || !posterReviewKind) return;
     const notes = posterReviewNotes.trim();
     if (!notes) {
-      toast.error('Please add notes for the graphics team.');
+      toast.error('Please add notes for Multimedia.');
       return;
     }
     const { data: { user } } = await supabase.auth.getUser();
@@ -1265,7 +1242,7 @@ export default function EventDetailPage() {
           'Poster: changes requested',
           `Faculty feedback for "${event.title}": ${notes}`,
         );
-        toast.success('Sent back to Graphics with your notes.');
+        toast.success('Sent back to Multimedia with your notes.');
       } else {
         const { error } = await supabase
           .from('events')
@@ -1283,7 +1260,7 @@ export default function EventDetailPage() {
           'Poster rejected',
           `Faculty rejected the poster for "${event.title}". Reason: ${notes}`,
         );
-        toast.success('Poster rejected. Graphics has been notified.');
+        toast.success('Poster rejected. Multimedia has been notified.');
       }
       setPosterReviewOpen(false);
       setPosterReviewKind(null);
@@ -1354,7 +1331,9 @@ export default function EventDetailPage() {
       event.poster_status === '');
   const canPreviewPosterDraft =
     posterPublished ||
-    !!(event.poster_url && (isFaculty || isGraphics || isAdminUser));
+    !!(event.poster_url && (isFaculty || isGraphics || isAdminUser || isPresidentOrVicePresident(userProfile?.executive_role)));
+  const leadershipPosterActions =
+    isPresidentOrVicePresident(userProfile?.executive_role) && event.poster_status === 'pending_president_approval' && !!event.poster_url;
   const facultyPosterActions =
     isFaculty && event.poster_status === 'pending_faculty_approval' && !!event.poster_url;
 
@@ -1391,6 +1370,9 @@ export default function EventDetailPage() {
           <h3 className="text-xl font-bold text-gray-900 mb-4 flex flex-wrap items-center gap-2">
             <ImageIcon className="w-6 h-6" />
             Event Poster
+            {event.poster_status === 'pending_president_approval' && (
+              <span className="text-xs bg-indigo-100 text-indigo-800 px-2 py-1 rounded-full font-semibold">Waiting for the president or vice president</span>
+            )}
             {event.poster_status === 'pending_faculty_approval' && (
               <span className="text-xs bg-amber-100 text-amber-800 px-2 py-1 rounded-full font-semibold">Pending faculty approval</span>
             )}
@@ -1419,6 +1401,17 @@ export default function EventDetailPage() {
                 alt={event.title}
                 className="w-full max-w-2xl mx-auto rounded-xl shadow-lg"
               />
+              {leadershipPosterActions && (
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void approvePosterAsLeadership()}
+                    className="bg-indigo-600 text-white px-5 py-2 rounded-lg hover:bg-indigo-700 flex items-center gap-2 text-sm font-semibold"
+                  >
+                    <Check className="w-4 h-4" /> Approve for faculty
+                  </button>
+                </div>
+              )}
               {facultyPosterActions && (
                 <div className="mt-4 flex flex-wrap justify-center gap-2">
                   <button
@@ -1464,24 +1457,20 @@ export default function EventDetailPage() {
                       onChange={(e) => e.target.files?.[0] && uploadPoster(e.target.files[0])}
                     />
                   </label>
-                  {isAdminUser && (
-                    <p className="text-xs text-gray-500 mt-2">Admin uploads are published immediately.</p>
-                  )}
+                  <p className="text-xs text-gray-500 mt-2">The president or vice president approves first. Faculty approves after that.</p>
                 </div>
               )}
             </div>
           ) : posterUrl && !canPreviewPosterDraft ? (
             <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-8 text-center text-amber-900 text-sm max-w-xl mx-auto">
-              A poster is being reviewed by faculty. It will appear here for everyone after approval.
+              A poster is being reviewed. It appears for everyone after the president or vice president approves it, and then faculty approves it.
             </div>
           ) : (
             <div className="bg-gradient-to-br from-purple-50 to-blue-50 border-2 border-dashed border-purple-300 rounded-xl p-12 text-center">
               <Palette className="w-16 h-16 text-purple-400 mx-auto mb-4" />
               <h4 className="text-lg font-bold text-purple-900 mb-2">Design in process</h4>
               <p className="text-purple-700 mb-4">
-                {isAdminUser
-                  ? 'Admins can upload a poster and it will be published immediately. Graphics uploads still go to faculty for approval.'
-                  : 'The graphics team can upload a poster; it is sent to faculty for approval before it is shown to everyone.'}
+                Multimedia uploads the poster. The president or vice president approves it, then faculty approves it before everyone can see it.
               </p>
               {event.poster_status === 'rejected' && event.poster_faculty_notes && (isGraphics || isFaculty || isAdminUser) && (
                 <div className="mb-4 text-left max-w-lg mx-auto p-3 rounded-lg bg-white/80 border border-red-100 text-sm text-gray-700 whitespace-pre-wrap">
@@ -1501,9 +1490,6 @@ export default function EventDetailPage() {
                   />
                 </label>
               )}
-              {isAdminUser && canUploadPoster && (
-                <p className="text-xs text-purple-600 mt-3">Your upload will be published immediately — no faculty approval needed.</p>
-              )}
             </div>
           )}
         </div>
@@ -1516,15 +1502,15 @@ export default function EventDetailPage() {
               </h2>
               <p className="text-sm text-gray-500 mb-3">
                 {posterReviewKind === 'alteration'
-                  ? 'Graphics will see these notes and can upload a revised poster.'
-                  : 'The poster file will be removed. Graphics will be notified with your reason.'}
+                  ? 'Multimedia will see these notes and can upload a revised poster.'
+                  : 'The poster file will be removed. Multimedia will be notified with your reason.'}
               </p>
               <textarea
                 value={posterReviewNotes}
                 onChange={(e) => setPosterReviewNotes(e.target.value)}
                 rows={4}
                 className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
-                placeholder="Notes for the graphics team…"
+                placeholder="Notes for Multimedia…"
               />
               <div className="flex gap-2 mt-4">
                 <button
@@ -1925,7 +1911,7 @@ export default function EventDetailPage() {
           event={event}
           tasks={tasks}
           eventPhotos={eventPhotos}
-          canEdit={isEC || isFaculty || isEditorial || canUjwalaUploadIdpReport(userProfile?.id, event.title)}
+          canEdit={isFaculty || isEditorial || canUjwalaUploadIdpReport(userProfile?.id, event.title)}
         />
 
         {/* Tasks */}

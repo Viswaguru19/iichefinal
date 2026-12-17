@@ -16,6 +16,7 @@ import EventFeedbackSummary from '@/components/events/EventFeedbackSummary';
 import { mapProfileDisplayNames, profileDisplayName } from '@/lib/profile-display-names';
 import { imageFilesFromList, uploadEventPhotoFiles } from '@/lib/event-photos';
 import { LOGISTICS_TASK_EVENT_STATUSES, eventLogisticsCommitteeId, logisticsEventStage } from '@/lib/event-logistics';
+import { canWriteEventReport } from '@/lib/wing-duties';
 import EventPhotosDropZone from '@/components/events/EventPhotosDropZone';
 
 export const dynamic = 'force-dynamic';
@@ -70,17 +71,7 @@ export default function EventProgressPage() {
       .single();
     setCurrentUser(profile);
 
-    // Check if user is in Editorial Committee
-    const { data: editorialComm } = await supabase
-      .from('committees')
-      .select('id')
-      .ilike('name', '%editorial%')
-      .single();
-    if (editorialComm && profile?.committee_members?.some((m: any) => m.committee_id === editorialComm.id)) {
-      setIsEditorialMember(true);
-    }
-    // Admins can also create reports
-    if (profile?.is_admin || profile?.executive_role) {
+    if (canWriteEventReport(profile?.committee_members) || profile?.is_admin) {
       setIsEditorialMember(true);
     }
 
@@ -796,7 +787,7 @@ ${reportAdditionalDetails ? `## Additional Details\n${reportAdditionalDetails}` 
                   })()}
                 </div>
 
-                {/* Event Report Section - Editorial Committee Only */}
+                {/* Event report: Documentation and Liaison */}
                 {(isEditorialMember || canUjwalaUploadIdpReport(currentUser?.id, selectedEvent?.title)) && (
                   <div className="bg-white rounded-xl shadow-lg p-6 mb-6">
                     <div className="flex items-center justify-between mb-4">

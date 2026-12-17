@@ -5,9 +5,9 @@ import { createClient } from '@/lib/supabase/client';
 import { Calendar, CheckCircle, AlertCircle, TrendingUp, ImageIcon, Check, X, Pencil } from 'lucide-react';
 import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
-import { insertPortalNotifications } from '@/lib/portal-notifications-client';
 import { formatPortalDate } from '@/lib/portal-date';
 import { officePostLabel } from '@/lib/user-approval';
+import { notifyMultimedia } from '@/lib/wing-duties';
 
 export default function FacultyApprovals() {
     const [pendingApprovals, setPendingApprovals] = useState<any[]>([]);
@@ -38,20 +38,13 @@ export default function FacultyApprovals() {
     }
 
     async function notifyGraphicsCommittee(eventId: string, title: string, body: string) {
-        const { data: comm } = await supabase.from('committees').select('id').ilike('name', '%graphics%').limit(1).maybeSingle();
-        if (!comm?.id) return;
-        const { data: members } = await supabase.from('committee_members').select('user_id').eq('committee_id', comm.id);
-        if (!members?.length) return;
-        await insertPortalNotifications(
-            supabase,
-            members.map((m: any) => ({
-                user_id: m.user_id,
-                type: 'poster_feedback',
-                title,
-                message: body,
-                link: `/dashboard/event-detail/${eventId}`,
-            })),
-        );
+        await notifyMultimedia(supabase, {
+            type: 'poster_feedback',
+            title,
+            message: body,
+            link: `/dashboard/event-detail/${eventId}`,
+            related_id: eventId,
+        });
     }
 
     async function approvePoster(eventId: string) {
@@ -74,7 +67,7 @@ export default function FacultyApprovals() {
     async function submitPosterModal() {
         if (!posterModalEvent || !posterModalKind) return;
         const notes = posterModalNotes.trim();
-        if (!notes) { toast.error('Please add notes for the graphics team.'); return; }
+        if (!notes) { toast.error('Please add notes for Multimedia.'); return; }
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) return;
         setPosterModalSaving(true);
@@ -93,7 +86,7 @@ export default function FacultyApprovals() {
                     .eq('id', ev.id);
                 if (error) throw error;
                 await notifyGraphicsCommittee(ev.id, 'Poster: changes requested', `Faculty feedback for "${ev.title}": ${notes}`);
-                toast.success('Sent back to Graphics with your notes.');
+                toast.success('Sent back to Multimedia with your notes.');
             } else {
                 const { error } = await supabase
                     .from('events')
@@ -107,7 +100,7 @@ export default function FacultyApprovals() {
                     .eq('id', ev.id);
                 if (error) throw error;
                 await notifyGraphicsCommittee(ev.id, 'Poster rejected', `Faculty rejected the poster for "${ev.title}". Reason: ${notes}`);
-                toast.success('Poster rejected. Graphics notified.');
+                toast.success('Poster rejected. Multimedia notified.');
             }
             setPosterModalEvent(null);
             setPosterModalKind(null);
@@ -309,15 +302,15 @@ export default function FacultyApprovals() {
                         </h2>
                         <p className="text-sm text-gray-500 mb-3">
                             {posterModalKind === 'alteration'
-                                ? 'Graphics will see these notes and can upload a revised poster.'
-                                : 'The poster file will be removed. Graphics will be notified.'}
+                                ? 'Multimedia will see these notes and can upload a revised poster.'
+                                : 'The poster file will be removed. Multimedia will be notified.'}
                         </p>
                         <textarea
                             value={posterModalNotes}
                             onChange={(e) => setPosterModalNotes(e.target.value)}
                             rows={4}
                             className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500"
-                            placeholder="Notes for the graphics team…"
+                            placeholder="Notes for Multimedia…"
                         />
                         <div className="flex gap-2 mt-4">
                             <button type="button" disabled={posterModalSaving} onClick={() => void submitPosterModal()}

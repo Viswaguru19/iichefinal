@@ -1741,23 +1741,17 @@ export async function uploadPoster(ctx: IicheAiToolCtx, args: Record<string, unk
     if (upErr) return `Could not upload the poster: ${upErr.message}`;
   }
   if (!path) return 'There is no poster in this chat to upload yet. Ask me to create a poster first.';
-  const { data: profile } = await ctx.supabase.from('profiles').select('is_admin, role, is_faculty').eq('id', ctx.userId).maybeSingle();
-  const admin = isPortalAdmin(profile) || !!(profile as { is_faculty?: boolean } | null)?.is_faculty;
-  const posterUpdate = admin
-    ? {
-        poster_url: path,
-        poster_status: 'approved',
-        poster_faculty_reviewed_at: new Date().toISOString(),
-        poster_faculty_reviewed_by: ctx.userId,
-      }
-    : {
-        poster_url: path,
-        poster_status: 'pending_faculty_approval',
-      };
+  const posterUpdate = {
+    poster_url: path,
+    poster_status: 'pending_president_approval',
+    poster_faculty_notes: null,
+    poster_faculty_reviewed_at: null,
+    poster_faculty_reviewed_by: null,
+  };
   const { error: upd } = await ctx.supabase.from('events').update(posterUpdate).eq('id', draft.eventId);
   if (upd) return `Could not attach the poster: ${upd.message}`;
   const title = str(args.event_title) || draft.title || 'the event';
-  return `NAVIGATE:/dashboard/event-detail/${draft.eventId} Uploaded the poster to ${title}.`;
+  return `NAVIGATE:/dashboard/event-detail/${draft.eventId} Uploaded the poster for ${title}. It goes to the president or vice president, then to faculty.`;
 }
 
 const PORTAL_PAGES: { keys: string[]; path: string; label: string; note: string }[] = [

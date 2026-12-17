@@ -10,8 +10,9 @@ import { Upload, Image as ImageIcon, ExternalLink } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Link from 'next/link';
 import { isPortalAdmin } from '@/lib/permissions';
-import { insertPortalNotifications } from '@/lib/portal-notifications-client';
 import { findCommitteeIdByName, indexPortalDocument } from '@/lib/portal-document-index';
+import { LOGISTICS_TASK_EVENT_STATUSES } from '@/lib/event-logistics';
+import { isMultimediaMembership, notifyPresidentAndVicePresident } from '@/lib/wing-duties';
 
 export default function PostersPage() {
   const [events, setEvents] = useState<any[]>([]);
@@ -47,15 +48,13 @@ export default function PostersPage() {
       .eq('id', user.id)
       .maybeSingle();
 
-    const graphics = (memberships || []).some((m: any) =>
-      String(m.committees?.name || '').toLowerCase().includes('graphics'),
-    );
+    const graphics = isMultimediaMembership(memberships as any);
     const admin = isPortalAdmin(profile);
     setIsGraphics(graphics);
     setIsAdmin(admin);
 
     if (!graphics && !admin) {
-      toast.error('Only Graphics committee or admins can upload posters');
+      toast.error('Only Multimedia can upload posters');
       router.push('/dashboard');
       setPageLoading(false);
       return;
@@ -64,7 +63,7 @@ export default function PostersPage() {
     const { data: evs } = await supabase
       .from('events')
       .select('id, title, poster_url, poster_status, committees(name)')
-      .in('status', ['active', 'in_progress'])
+      .in('status', [...LOGISTICS_TASK_EVENT_STATUSES])
       .order('created_at', { ascending: false });
 
     setEvents(evs || []);
@@ -78,7 +77,6 @@ export default function PostersPage() {
     setLoading(true);
     try {
       const { data: { user } } = await supabase.auth.getUser();
-      const autoApprove = isAdmin;
 
       const { data: ev } = await supabase.from('events').select('id, title, committee_id').eq('id', selectedEvent).single();
       if (!ev) throw new Error('Event not found');
@@ -90,21 +88,13 @@ export default function PostersPage() {
       const { error: uploadError } = await supabase.storage.from('event-documents').upload(filePath, posterFile);
       if (uploadError) throw uploadError;
 
-      const posterUpdate = autoApprove
-        ? {
-            poster_url: filePath,
-            poster_status: 'approved',
-            poster_faculty_notes: null,
-            poster_faculty_reviewed_at: new Date().toISOString(),
-            poster_faculty_reviewed_by: user?.id ?? null,
-          }
-        : {
-            poster_url: filePath,
-            poster_status: 'pending_faculty_approval',
-            poster_faculty_notes: null,
-            poster_faculty_reviewed_at: null,
-            poster_faculty_reviewed_by: null,
-          };
+      const posterUpdate = {
+        poster_url: filePath,
+        poster_status: 'pending_president_approval',
+        poster_faculty_notes: null,
+        poster_faculty_reviewed_at: null,
+        poster_faculty_reviewed_by: null,
+      };
 
       const { error: updateError } = await supabase
         .from('events')
@@ -113,7 +103,7 @@ export default function PostersPage() {
 
       if (updateError) throw updateError;
 
-      const graphicsId = await findCommitteeIdByName(supabase, 'graphics');
+      const graphicsId = await findCommitteeIdByName(supabase, 'multimedia') || await findCommitteeIdByName(supabase, 'graphics');
       void indexPortalDocument(supabase, {
         title: `Poster: ${ev.title}`,
         fileUrl: filePath,
@@ -126,24 +116,14 @@ export default function PostersPage() {
         metadata: { kind: 'poster', event_title: ev.title },
       });
 
-      if (!autoApprove) {
-        const { data: facultyMembers } = await supabase.from('profiles').select('id').eq('is_faculty', true);
-        if (facultyMembers && facultyMembers.length > 0) {
-          await insertPortalNotifications(
-            supabase,
-            facultyMembers.map((f: any) => ({
-              user_id: f.id,
-              type: 'poster_approval',
-              title: 'Poster pending approval',
-              message: `A poster for "${ev.title}" was uploaded and needs your approval.`,
-              link: `/dashboard/event-detail/${selectedEvent}`,
-            })),
-          );
-        }
-        toast.success('Poster uploaded — sent to faculty for approval.');
-      } else {
-        toast.success('Poster uploaded and published — visible to everyone.');
-      }
+      await notifyPresidentAndVicePresident(supabase, {
+        type: 'poster_approval',
+        title: 'Poster waiting for approval',
+        message: `Multimedia uploaded a poster for "${ev.title}". Either the president or the vice president can approve it.`,
+        link: `/dashboard/event-detail/${selectedEvent}`,
+        related_id: selectedEvent,
+      });
+      toast.success('Poster uploaded. Sent to the president and vice president.');
 
       setPosterFile(null);
       setSelectedEvent('');
@@ -164,6 +144,7 @@ export default function PostersPage() {
   function statusLabel(s: string | null | undefined) {
     if (!s) return null;
     const m: Record<string, string> = {
+      pending_president_approval: 'Waiting for the president or vice president',
       pending_faculty_approval: 'Pending faculty',
       approved: 'Published',
       rejected: 'Rejected',
@@ -179,9 +160,7 @@ export default function PostersPage() {
 
       <div className="max-w-3xl mx-auto px-4 py-8 relative z-10">
         <p className="text-sm text-gray-600 mb-6">
-          {isAdmin
-            ? 'As an admin, your poster uploads are published immediately. Graphics uploads still require faculty approval.'
-            : 'Posters are reviewed by faculty first. After approval they are visible to everyone on event pages and forms.'}
+          Multimedia uploads the poster. The president or vice president approves it, then faculty approves it.
           {' '}
           <Link href="/dashboard/member-profiles" className="text-indigo-600 hover:underline">
             Add member photos and bios
