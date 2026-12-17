@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { BellRing, Download, MessageSquare } from 'lucide-react';
+import { BellRing, Download } from 'lucide-react';
 import toast from 'react-hot-toast';
 import DynamicLogo from '@/components/DynamicLogo';
 import {
@@ -90,15 +90,12 @@ export default function ProfileAppSettings() {
       <div className="rounded-xl border border-emerald-100 bg-gradient-to-br from-emerald-50/80 to-white p-5 space-y-4">
         <div className="flex items-center gap-2">
           <Download className="w-5 h-5 text-emerald-700" />
-          <h3 className="text-lg font-semibold text-gray-900">Install apps</h3>
+          <h3 className="text-lg font-semibold text-gray-900">Install app</h3>
         </div>
         <p className="text-sm text-gray-600">
-          Install <strong>two separate apps</strong>: IIChE owns the portal, while IIChE Chat owns messaging.
+          Install <strong>IIChE</strong> for events, forms, and tasks.
         </p>
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          If you installed the older combined IIChE app, remove that home-screen app once. Then follow the two steps below so your phone creates both apps separately.
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3">
           <div className="rounded-xl border border-indigo-100 bg-white p-4 space-y-2">
             <div className="flex items-center gap-2">
               <div className="w-9 h-9 rounded-lg bg-white border border-gray-100 flex items-center justify-center overflow-hidden">
@@ -115,37 +112,11 @@ export default function ProfileAppSettings() {
               </p>
             ) : (
               <p className="text-[11px] text-gray-600 leading-relaxed">
-                Step 1: open this Dashboard in Chrome/Edge and install <strong>IIChE</strong>.
+                Open this Dashboard in Chrome or Edge and install <strong>IIChE</strong>.
               </p>
             )}
             <Link href="/dashboard" className="inline-flex text-xs font-semibold text-indigo-600 hover:underline">
               Open portal →
-            </Link>
-          </div>
-          <div className="rounded-xl border border-emerald-100 bg-white p-4 space-y-2">
-            <div className="flex items-center gap-2">
-              <div className="w-9 h-9 rounded-lg bg-[#111b21] flex items-center justify-center overflow-hidden ring-1 ring-[#00a884]/40">
-                <img src="/api/pwa/chat-icon" alt="" className="w-8 h-8 rounded-md" />
-              </div>
-              <div>
-                <p className="text-sm font-bold text-gray-900">IIChE Chat</p>
-                <p className="text-[11px] text-gray-500">WhatsApp-style messaging</p>
-              </div>
-            </div>
-            {ios ? (
-              <p className="text-[11px] text-gray-600 leading-relaxed">
-                Open Chat in Safari, then Share → Add to Home Screen as <strong>IIChE Chat</strong>.
-              </p>
-            ) : (
-              <p className="text-[11px] text-gray-600 leading-relaxed">
-                Step 2: open Chat, then install <strong>IIChE Chat</strong> from that screen.
-              </p>
-            )}
-            <Link
-              href="/chat"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
-            >
-              <MessageSquare className="w-3.5 h-3.5" /> Open IIChE Chat →
             </Link>
           </div>
         </div>
