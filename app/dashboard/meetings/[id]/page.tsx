@@ -6,7 +6,7 @@ import { createClient } from '@/lib/supabase/client';
 import { useRouter, useParams } from 'next/navigation';
 import {
     ArrowLeft, Calendar, Clock, MapPin, Video, Users, Link2,
-    ExternalLink, FileText, Globe, Monitor, Mail, Send, Loader2, X, Plus
+    ExternalLink, FileText, Globe, Monitor, Mail, Send, Loader2, X, Plus, Pencil
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import PageHeader from '@/components/PageHeader';
@@ -14,6 +14,11 @@ import { isAttendanceManager } from '@/lib/attendance-helpers';
 import AttendanceSection from '@/components/attendance/AttendanceSection';
 import MeetingMinutes from '@/components/MeetingMinutes';
 import { formatPortalDate, formatPortalDateTime } from '@/lib/portal-date';
+
+function toDatetimeLocalValue(d: Date): string {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 
 function formatLiveSeconds(sec: number) {
     const s = Math.max(0, Math.floor(sec));
@@ -34,9 +39,77 @@ export default function MeetingDetailPage() {
     const [isManager, setIsManager] = useState(false);
     const [isEditorial, setIsEditorial] = useState(false);
     const [resendingInvites, setResendingInvites] = useState(false);
+    const [canEditMeeting, setCanEditMeeting] = useState(false);
+    const [editing, setEditing] = useState(false);
+    const [savingEdit, setSavingEdit] = useState(false);
+    const [editTitle, setEditTitle] = useState('');
+    const [editDescription, setEditDescription] = useState('');
+    const [editType, setEditType] = useState<'online' | 'offline'>('offline');
+    const [editLocation, setEditLocation] = useState('');
+    const [editWhen, setEditWhen] = useState('');
+    const [editDuration, setEditDuration] = useState('60');
+    const [editAgenda, setEditAgenda] = useState('');
     const supabase = createClient();
     const router = useRouter();
     const params = useParams();
+
+    function openEdit(source: any) {
+        const when = source?.meeting_date ? new Date(source.meeting_date) : new Date();
+        setEditTitle(source?.title || '');
+        setEditDescription(source?.description || '');
+        setEditType(source?.meeting_type === 'online' ? 'online' : 'offline');
+        setEditLocation(source?.location || '');
+        setEditWhen(Number.isNaN(when.getTime()) ? '' : toDatetimeLocalValue(when));
+        setEditDuration(String(source?.duration || 60));
+        setEditAgenda(source?.agenda || '');
+        setEditing(true);
+    }
+
+    async function saveEdit() {
+        if (!meeting) return;
+        const title = editTitle.trim();
+        if (!title) {
+            toast.error('Meeting title is required');
+            return;
+        }
+        const when = editWhen ? new Date(editWhen) : null;
+        if (!when || Number.isNaN(when.getTime())) {
+            toast.error('Choose a valid date and time');
+            return;
+        }
+        const duration = parseInt(editDuration, 10);
+        if (!Number.isFinite(duration) || duration <= 0) {
+            toast.error('Enter a valid duration in minutes');
+            return;
+        }
+        if (editType === 'offline' && !editLocation.trim()) {
+            toast.error('Venue is required for an in-person meeting');
+            return;
+        }
+        setSavingEdit(true);
+        try {
+            const { error } = await (supabase as any)
+                .from('meetings')
+                .update({
+                    title,
+                    description: editDescription.trim() || null,
+                    meeting_type: editType,
+                    meeting_date: when.toISOString(),
+                    duration,
+                    location: editLocation.trim() || null,
+                    agenda: editAgenda.trim() || null,
+                })
+                .eq('id', meeting.id);
+            if (error) throw error;
+            toast.success('Meeting updated');
+            setEditing(false);
+            await loadData();
+        } catch (err: any) {
+            toast.error(err.message || 'Could not update the meeting');
+        } finally {
+            setSavingEdit(false);
+        }
+    }
 
     const loadData = useCallback(async () => {
         try {
@@ -78,6 +151,19 @@ export default function MeetingDetailPage() {
                 return;
             }
             setMeeting(meetingData);
+
+            let onMeetingCommittee = false;
+            if (meetingData.committee_id) {
+                const { data: membership } = await (supabase as any)
+                    .from('committee_members')
+                    .select('id')
+                    .eq('user_id', user.id)
+                    .eq('committee_id', meetingData.committee_id)
+                    .maybeSingle();
+                onMeetingCommittee = !!membership;
+            }
+            const mayEdit = manager || meetingData.created_by === user.id || onMeetingCommittee;
+            setCanEditMeeting(mayEdit);
 
             // Meeting creator can also manage attendance
             setIsManager(manager || meetingData.created_by === user.id);
@@ -183,6 +269,16 @@ export default function MeetingDetailPage() {
 
     useEffect(() => { loadData(); }, [loadData]);
 
+    useEffect(() => {
+        if (!canEditMeeting || !meeting || typeof window === 'undefined') return;
+        const query = new URLSearchParams(window.location.search);
+        if (query.get('edit') !== '1') return;
+        openEdit(meeting);
+        query.delete('edit');
+        const next = query.toString();
+        window.history.replaceState(null, '', `${window.location.pathname}${next ? `?${next}` : ''}`);
+    }, [canEditMeeting, meeting]);
+
     const platformNames: Record<string, string> = {
         microsoft_teams: 'Microsoft Teams',
         google_meet: 'Google Meet',
@@ -226,7 +322,7 @@ export default function MeetingDetailPage() {
                             }`}>
                             {isOnline ? <Video className="w-5 h-5 text-white" /> : <MapPin className="w-5 h-5 text-white" />}
                         </div>
-                        <div>
+                        <div className="min-w-0 flex-1">
                             <h2 className="text-xl font-bold text-gray-800">{meeting.title}</h2>
                             <span className={`inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full mt-1 ${isOnline
                                 ? 'bg-blue-50 text-blue-600 border border-blue-200'
@@ -235,15 +331,82 @@ export default function MeetingDetailPage() {
                                 {isOnline ? 'Online' : 'Offline'}
                             </span>
                         </div>
+                        {canEditMeeting && !editing && (
+                            <button
+                                type="button"
+                                onClick={() => openEdit(meeting)}
+                                className="flex items-center gap-1.5 text-sm font-semibold text-indigo-600 hover:text-indigo-800 px-3 py-2 rounded-xl hover:bg-indigo-50"
+                            >
+                                <Pencil className="w-4 h-4" /> Edit
+                            </button>
+                        )}
                     </div>
 
-                    {/* Description */}
-                    {meeting.description && (
+                    {editing && (
+                        <form
+                            className="space-y-4 mb-5"
+                            onSubmit={(event) => {
+                                event.preventDefault();
+                                void saveEdit();
+                            }}
+                        >
+                            <div>
+                                <label className="block text-xs font-semibold text-gray-500 mb-1">Title</label>
+                                <input value={editTitle} onChange={(event) => setEditTitle(event.target.value)} required className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg" />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-semibold text-gray-500 mb-1">Description</label>
+                                <textarea value={editDescription} onChange={(event) => setEditDescription(event.target.value)} rows={2} className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg" />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-semibold text-gray-500 mb-1">Type</label>
+                                <div className="flex gap-2">
+                                    {(['online', 'offline'] as const).map((type) => (
+                                        <button
+                                            key={type}
+                                            type="button"
+                                            onClick={() => setEditType(type)}
+                                            className={`flex-1 py-2 rounded-lg text-sm font-semibold ${editType === type ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600'}`}
+                                        >
+                                            {type === 'online' ? 'Online' : 'In-person'}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                            <div>
+                                <label className="block text-xs font-semibold text-gray-500 mb-1">Venue{editType === 'offline' ? ' *' : ''}</label>
+                                <input value={editLocation} onChange={(event) => setEditLocation(event.target.value)} required={editType === 'offline'} placeholder="Room or hall" className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg" />
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-xs font-semibold text-gray-500 mb-1">Date and time *</label>
+                                    <input type="datetime-local" value={editWhen} onChange={(event) => setEditWhen(event.target.value)} required className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg" />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-semibold text-gray-500 mb-1">Duration (minutes) *</label>
+                                    <input type="number" min={1} value={editDuration} onChange={(event) => setEditDuration(event.target.value)} required className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg" />
+                                </div>
+                            </div>
+                            <div>
+                                <label className="block text-xs font-semibold text-gray-500 mb-1">Agenda</label>
+                                <textarea value={editAgenda} onChange={(event) => setEditAgenda(event.target.value)} rows={3} className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg" />
+                            </div>
+                            <div className="flex gap-2">
+                                <button type="submit" disabled={savingEdit} className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-50">
+                                    {savingEdit ? 'Saving…' : 'Save changes'}
+                                </button>
+                                <button type="button" onClick={() => setEditing(false)} className="px-4 py-2 rounded-lg text-sm font-semibold bg-gray-100 text-gray-700">
+                                    Cancel
+                                </button>
+                            </div>
+                        </form>
+                    )}
+
+                    {!editing && meeting.description && (
                         <p className="text-gray-600 text-sm mb-5 leading-relaxed">{meeting.description}</p>
                     )}
 
-                    {/* Details Grid */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
+                    {!editing && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
                         <div className="flex items-center gap-3 p-3 bg-white/50 rounded-xl">
                             <Calendar className="w-4 h-4 text-indigo-500 flex-shrink-0" />
                             <div>
@@ -311,11 +474,11 @@ export default function MeetingDetailPage() {
                                 </div>
                             )}
 
-                        {!isOnline && meeting.location && (
+                        {meeting.location && (
                             <div className="flex items-center gap-3 p-3 bg-white/50 rounded-xl">
                                 <MapPin className="w-4 h-4 text-indigo-500 flex-shrink-0" />
                                 <div>
-                                    <p className="text-xs text-gray-400">Location</p>
+                                    <p className="text-xs text-gray-400">Venue</p>
                                     <p className="text-sm font-medium text-gray-700">{meeting.location}</p>
                                 </div>
                             </div>
@@ -338,10 +501,9 @@ export default function MeetingDetailPage() {
                                 </div>
                             </div>
                         )}
-                    </div>
+                    </div>}
 
-                    {/* Agenda */}
-                    {meeting.agenda && (
+                    {!editing && meeting.agenda && (
                         <div className="p-4 bg-indigo-50/60 rounded-xl border border-indigo-100">
                             <div className="flex items-center gap-2 mb-2">
                                 <FileText className="w-4 h-4 text-indigo-500" />

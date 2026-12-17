@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { createClient } from '@/lib/supabase/client';
 import { useRouter } from 'next/navigation';
-import { Plus, Calendar, MapPin, Video, Users, Clock, Search, Copy, ExternalLink, Link2, Upload, Trash2 } from 'lucide-react';
+import { Plus, Calendar, MapPin, Video, Users, Clock, Search, Copy, ExternalLink, Link2, Upload, Trash2, Pencil } from 'lucide-react';
 import Link from 'next/link';
 import PageHeader from '@/components/PageHeader';
 import DashboardAtmosphere from '@/components/react-bits/DashboardAtmosphere';
@@ -27,6 +27,8 @@ export default function MeetingsPage() {
   const [editorialCommitteeId, setEditorialCommitteeId] = useState<string | null>(null);
   const [uploadingMinutes, setUploadingMinutes] = useState<string | null>(null);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [canManageMeetings, setCanManageMeetings] = useState(false);
+  const [myCommitteeIds, setMyCommitteeIds] = useState<string[]>([]);
   const supabase = createClient();
   const router = useRouter();
 
@@ -58,7 +60,12 @@ export default function MeetingsPage() {
     }
     // Admins/faculty can also upload minutes
     const { data: profile } = await supabase.from('profiles').select('is_admin, is_faculty, executive_role').eq('id', user.id).single();
-    if (profile?.is_admin || profile?.is_faculty || profile?.executive_role) setIsEditorial(true);
+    if (profile?.is_admin || profile?.is_faculty || profile?.executive_role) {
+      setIsEditorial(true);
+      setCanManageMeetings(true);
+    }
+    const { data: myMemberships } = await supabase.from('committee_members').select('committee_id').eq('user_id', user.id);
+    setMyCommitteeIds((myMemberships || []).map((row) => row.committee_id).filter(Boolean));
 
     const now = new Date();
     const { data: allMeetings } = await supabase.from('meetings')
@@ -433,6 +440,18 @@ export default function MeetingsPage() {
                               </a>
                             )}
                           </motion.div>
+                        )}
+                        {(canManageMeetings || meeting.created_by === currentUserId || myCommitteeIds.includes(meeting.committee_id)) && (
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              router.push(`/dashboard/meetings/${meeting.id}?edit=1`);
+                            }}
+                            className="px-3 py-2 rounded-xl text-xs font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100"
+                          >
+                            <span className="flex items-center justify-center gap-1.5"><Pencil className="w-3.5 h-3.5" /> Edit</span>
+                          </button>
                         )}
                         {meeting.meeting_link && (
                           <motion.button whileHover={{ scale: 1.15 }} whileTap={{ scale: 0.9 }} onClick={() => copyLink(meeting.meeting_link)}
