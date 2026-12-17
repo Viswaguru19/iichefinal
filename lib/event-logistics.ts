@@ -20,6 +20,16 @@ export function logisticsEventStage(status?: string | null): string {
   return 'Proposed';
 }
 
+/** The proposing committee, or Event and Logistics, may assign an event task to a committee. */
+export function canAssignTasksForEvent(
+  memberships?: { committee_id?: string | null; committees?: { name?: string | null } | { name?: string | null }[] | null }[] | null,
+  eventCommitteeId?: string | null,
+): boolean {
+  if (eventLogisticsCommitteeId(memberships)) return true;
+  if (!eventCommitteeId) return false;
+  return (memberships || []).some((membership) => membership.committee_id === eventCommitteeId);
+}
+
 /** Event and Logistics Wing assigns work across committees on event progress. */
 export function isEventLogisticsCommittee(name?: string | null): boolean {
   const label = (name || '').toLowerCase();

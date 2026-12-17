@@ -15,7 +15,7 @@ import { LinkedText } from '@/components/LinkedText';
 import EventFeedbackSummary from '@/components/events/EventFeedbackSummary';
 import { mapProfileDisplayNames, profileDisplayName } from '@/lib/profile-display-names';
 import { imageFilesFromList, uploadEventPhotoFiles } from '@/lib/event-photos';
-import { LOGISTICS_TASK_EVENT_STATUSES, eventLogisticsCommitteeId, logisticsEventStage } from '@/lib/event-logistics';
+import { LOGISTICS_TASK_EVENT_STATUSES, canAssignTasksForEvent, eventLogisticsCommitteeId, logisticsEventStage } from '@/lib/event-logistics';
 import { canWriteEventReport } from '@/lib/wing-duties';
 import EventPhotosDropZone from '@/components/events/EventPhotosDropZone';
 
@@ -32,6 +32,8 @@ export default function EventProgressPage() {
   const [selectedTask, setSelectedTask] = useState<any>(null);
   const [taskTitle, setTaskTitle] = useState('');
   const [taskDescription, setTaskDescription] = useState('');
+  const [taskCommittee, setTaskCommittee] = useState('');
+  const [committees, setCommittees] = useState<{ id: string; name: string }[]>([]);
   const [updateText, setUpdateText] = useState('');
   const [loading, setLoading] = useState(false);
   const [showTaskDetail, setShowTaskDetail] = useState(false);
@@ -78,9 +80,12 @@ export default function EventProgressPage() {
     // ============================================
     // EVENT PROGRESS VISIBILITY FILTER
     // ============================================
-    // Event and Logistics also sees proposed and in-progress events so they can assign a task.
-    // Everyone else still sees active events.
+    // Event and Logistics sees every proposed or in-progress event.
+    // A proposing committee also sees its own events at those stages.
     const logisticsId = eventLogisticsCommitteeId(profile?.committee_members);
+    const ownCommitteeIds = ((profile?.committee_members || []) as { committee_id?: string }[])
+      .map((membership) => membership.committee_id)
+      .filter((id): id is string => !!id && id !== '00000000-0000-0000-0000-000000000001');
     let eventsQuery = supabase
       .from('events')
       .select(`
@@ -91,9 +96,24 @@ export default function EventProgressPage() {
         faculty_approver:faculty_approved_by(name)
       `)
       .order('event_date', { ascending: false });
-    eventsQuery = logisticsId
-      ? eventsQuery.in('status', [...LOGISTICS_TASK_EVENT_STATUSES])
-      : eventsQuery.eq('status', 'active');
+    if (logisticsId) {
+      eventsQuery = eventsQuery.in('status', [...LOGISTICS_TASK_EVENT_STATUSES]);
+    } else if (ownCommitteeIds.length > 0) {
+      const statuses = LOGISTICS_TASK_EVENT_STATUSES.join(',');
+      eventsQuery = eventsQuery.or(
+        `status.eq.active,and(committee_id.in.(${ownCommitteeIds.join(',')}),status.in.(${statuses}))`,
+      );
+    } else {
+      eventsQuery = eventsQuery.eq('status', 'active');
+    }
+    const { data: committeeRows } = await supabase
+      .from('committees')
+      .select('id, name')
+      .eq('type', 'regular')
+      .eq('active', true)
+      .neq('id', '00000000-0000-0000-0000-000000000001')
+      .order('name');
+    setCommittees(committeeRows || []);
     const { data: eventsData, error: eventsError } = await eventsQuery;
 
     // Debug logging
@@ -361,26 +381,36 @@ ${reportAdditionalDetails ? `## Additional Details\n${reportAdditionalDetails}` 
     setLoading(true);
 
     try {
+      if (!canAssignTasksForEvent(currentUser?.committee_members, selectedEvent.committee_id)) {
+        throw new Error('Only the proposing committee or Event and Logistics can assign tasks for this event');
+      }
+      if (!taskCommittee) throw new Error('Please select a committee');
+      const memberships = currentUser.committee_members || [];
+      const proposing = memberships.some((membership: { committee_id?: string }) => membership.committee_id === selectedEvent.committee_id);
+      const approvedNow = !!(currentUser.is_faculty || currentUser.is_admin || currentUser.executive_role);
       const { error } = await supabase
         .from('task_assignments')
         .insert({
           event_id: selectedEvent.id,
-          assigned_to_committee: null,
-          assigned_by_committee: eventLogisticsCommitteeId(currentUser.committee_members) || currentUser.committee_members?.[0]?.committee_id || null,
+          assigned_to_committee: taskCommittee,
+          assigned_by_committee: proposing
+            ? selectedEvent.committee_id
+            : eventLogisticsCommitteeId(memberships) || memberships[0]?.committee_id || null,
           assigned_by_user: currentUser.id,
           title: taskTitle,
           description: taskDescription,
-          status: 'pending_ec_approval',
-          send_to_all: true,
+          status: approvedNow ? 'approved' : 'pending_ec_approval',
+          send_to_all: false,
           progress: 0
         });
 
       if (error) throw error;
 
-      toast.success('Task sent to the president and vice president. Either one can approve it.');
+      toast.success(approvedNow ? 'Task assigned to the committee.' : 'Task assigned. Waiting for office bearer approval.');
       setShowTaskModal(false);
       setTaskTitle('');
       setTaskDescription('');
+      setTaskCommittee('');
       loadTasks(selectedEvent.id);
     } catch (error: any) {
       toast.error(error.message);
@@ -676,7 +706,7 @@ ${reportAdditionalDetails ? `## Additional Details\n${reportAdditionalDetails}` 
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      {eventLogisticsCommitteeId(currentUser?.committee_members) && (
+                      {canAssignTasksForEvent(currentUser?.committee_members, selectedEvent.committee_id) && (
                         <button
                           type="button"
                           onClick={() => setShowTaskModal(true)}
@@ -695,7 +725,7 @@ ${reportAdditionalDetails ? `## Additional Details\n${reportAdditionalDetails}` 
                   </div>
                   {pendingForUs.length > 0 && (
                     <div className="mb-5 space-y-2">
-                      <h4 className="text-xs font-semibold uppercase tracking-wider text-amber-600">Waiting for the president or vice president</h4>
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-amber-600">Waiting for approval</h4>
                       {pendingForUs.map((task) => {
                         const editing = taskDraft?.id === task.id;
                         return (
@@ -717,7 +747,7 @@ ${reportAdditionalDetails ? `## Additional Details\n${reportAdditionalDetails}` 
                               <div className="flex items-start justify-between gap-3">
                                 <div className="min-w-0">
                                   <p className="font-semibold text-gray-900">{task.title}</p>
-                                  <p className="text-xs text-amber-700 mt-1">Waiting for the president or vice president · {committeeNameOf(task)}</p>
+                                  <p className="text-xs text-amber-700 mt-1">{task.send_to_all ? 'Waiting for the president or vice president' : 'Waiting for an office bearer'} · {committeeNameOf(task)}</p>
                                   {task.deadline && <p className="text-xs text-gray-500 mt-1">Deadline {formatPortalDate(task.deadline)}</p>}
                                 </div>
                                 <div className="flex shrink-0 gap-2">
@@ -837,8 +867,22 @@ ${reportAdditionalDetails ? `## Additional Details\n${reportAdditionalDetails}` 
             <h2 className="text-xl font-bold text-gray-900 mb-4">Assign Task</h2>
             <form onSubmit={createTask} className="space-y-4">
               <p className="text-sm text-indigo-900 bg-indigo-50 border border-indigo-200 rounded-lg p-3">
-                This goes to the president and the vice president. Either one can approve it, and then it is sent to everyone.
+                Choose the committee that will do this task.
               </p>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Committee *</label>
+                <select
+                  value={taskCommittee}
+                  onChange={(e) => setTaskCommittee(e.target.value)}
+                  required
+                  className="w-full border border-gray-300 rounded-lg px-4 py-2"
+                >
+                  <option value="">Select committee</option>
+                  {committees.map((committee) => (
+                    <option key={committee.id} value={committee.id}>{committee.name}</option>
+                  ))}
+                </select>
+              </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Task Title *</label>
                 <input
