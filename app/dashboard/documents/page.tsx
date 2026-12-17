@@ -21,9 +21,8 @@ import {
   openIndexedDocument,
   syncPortalDocumentLibrary,
 } from '@/lib/portal-document-index';
-import OnedriveLibraries from '@/components/documents/OnedriveLibraries';
 import { isCurrentOfficePost } from '@/lib/user-approval';
-import type { OnedriveAccess } from '@/lib/onedrive-libraries';
+import { onedriveOpenTargets, type OnedriveAccess } from '@/lib/onedrive-libraries';
 
 type CommitteeRow = { id: string; name: string; active?: boolean | null };
 type EventRow = { id: string; title: string; committee_id?: string | null };
@@ -67,10 +66,13 @@ export default function DocumentsPage() {
   const [pageLoading, setPageLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [driveAccess, setDriveAccess] = useState<OnedriveAccess | null>(null);
-  const [docSection, setDocSection] = useState<'onedrive' | 'portal'>('portal');
   const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
 
+  const sharePointFolders = useMemo(
+    () => (driveAccess ? onedriveOpenTargets(driveAccess) : []),
+    [driveAccess],
+  );
   const openCommittee = useMemo(
     () => committees.find((c) => c.id === openCommitteeId) || null,
     [committees, openCommitteeId],
@@ -350,26 +352,21 @@ export default function DocumentsPage() {
 
       <div className="max-w-7xl mx-auto px-4 py-8 relative z-10">
         <div className="premium-card rounded-2xl p-1.5 sm:p-2 mb-6 flex gap-1.5 sm:gap-2 w-full max-w-full overflow-x-auto mobile-clean-scroll">
-          <button
-            type="button"
-            onClick={() => setDocSection('onedrive')}
-            className={`px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 ${docSection === 'onedrive' ? 'bg-indigo-600 text-white' : 'text-gray-600 hover:bg-white/70'}`}
-          >
-            OneDrive documents
-          </button>
-          <button
-            type="button"
-            onClick={() => setDocSection('portal')}
-            className={`px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 ${docSection === 'portal' ? 'bg-indigo-600 text-white' : 'text-gray-600 hover:bg-white/70'}`}
-          >
+          {sharePointFolders.map((folder) => (
+            <a
+              key={folder.key}
+              href={folder.url}
+              target="_blank"
+              className="px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 text-gray-600 hover:bg-white/70 inline-flex items-center gap-1.5"
+            >
+              {sharePointFolders.length > 1 ? folder.name : 'OneDrive documents'}
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          ))}
+          <span className="px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 bg-indigo-600 text-white">
             Portal documents
-          </button>
+          </span>
         </div>
-        {docSection === 'onedrive' && driveAccess && (
-          <OnedriveLibraries access={driveAccess} />
-        )}
-        {docSection === 'portal' && (
-        <>
         <div className="premium-card rounded-2xl p-1.5 sm:p-2 mb-6 flex gap-1.5 sm:gap-2 w-full max-w-full overflow-x-auto mobile-clean-scroll">
           <button
             type="button"
@@ -702,8 +699,6 @@ export default function DocumentsPage() {
               </div>
             </div>
           </>
-        )}
-        </>
         )}
       </div>
     </div>
