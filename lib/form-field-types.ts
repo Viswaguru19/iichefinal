@@ -128,6 +128,53 @@ export function generateAvailableRollOptions(
   return generateRollOptions(count).filter((o) => !taken.has(o));
 }
 
+/** Formats a file question can require. Empty selection means every format. */
+export const FORM_FILE_FORMATS = [
+  { id: 'pdf', label: 'PDF', extensions: ['pdf'] },
+  { id: 'doc', label: 'DOC', extensions: ['doc'] },
+  { id: 'docx', label: 'DOCX', extensions: ['docx'] },
+  { id: 'png', label: 'PNG', extensions: ['png'] },
+  { id: 'jpg', label: 'JPG', extensions: ['jpg', 'jpeg'] },
+  { id: 'webp', label: 'WEBP', extensions: ['webp'] },
+  { id: 'ppt', label: 'PPT', extensions: ['ppt'] },
+  { id: 'pptx', label: 'PPTX', extensions: ['pptx'] },
+  { id: 'xls', label: 'XLS', extensions: ['xls'] },
+  { id: 'xlsx', label: 'XLSX', extensions: ['xlsx'] },
+] as const;
+
+/** Chosen formats, or null when every format is allowed. */
+export function selectedFileFormats(validation?: { allowedFileTypes?: string[] | null } | null): string[] | null {
+  const raw = (validation?.allowedFileTypes || []).map((type) => String(type).replace(/^\./, '').trim().toLowerCase()).filter(Boolean);
+  return raw.length > 0 ? [...new Set(raw)] : null;
+}
+
+export function fileAcceptAttribute(validation?: { allowedFileTypes?: string[] | null } | null): string | undefined {
+  const selected = selectedFileFormats(validation);
+  if (!selected) return undefined;
+  const extensions = new Set<string>();
+  for (const id of selected) {
+    const known = FORM_FILE_FORMATS.find((format) => format.id === id);
+    (known ? known.extensions : [id]).forEach((ext) => extensions.add(ext));
+  }
+  return [...extensions].map((ext) => `.${ext}`).join(',');
+}
+
+export function fileFormatLabel(validation?: { allowedFileTypes?: string[] | null } | null): string {
+  const selected = selectedFileFormats(validation);
+  if (!selected) return 'All formats';
+  return selected.map((id) => FORM_FILE_FORMATS.find((format) => format.id === id)?.label || id.toUpperCase()).join(', ');
+}
+
+export function fileMatchesAllowedFormat(fileName: string, validation?: { allowedFileTypes?: string[] | null } | null): boolean {
+  const selected = selectedFileFormats(validation);
+  if (!selected) return true;
+  const ext = String(fileName.split('.').pop() || '').toLowerCase();
+  return selected.some((id) => {
+    const known = FORM_FILE_FORMATS.find((format) => format.id === id);
+    return known ? (known.extensions as readonly string[]).includes(ext) : id === ext;
+  });
+}
+
 export function defaultValidationForFieldType(type: string): {
   maxFileSize?: number;
   maxFiles?: number;
@@ -138,7 +185,7 @@ export function defaultValidationForFieldType(type: string): {
   optionMax?: number[];
 } {
   if (type === 'file') {
-    return { maxFileSize: 10, maxFiles: 1, allowedFileTypes: ['pdf', 'doc', 'docx', 'jpg', 'png'] };
+    return { maxFileSize: 10, maxFiles: 1, allowedFileTypes: [] };
   }
   if (type === 'roll_no') {
     return { minValue: 1, maxValue: ROLL_NO_DEFAULT_COUNT, excludedRolls: [] };

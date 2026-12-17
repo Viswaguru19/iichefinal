@@ -9,6 +9,7 @@ import { defaultOptionsForFieldType, defaultValidationForFieldType, isOptionFiel
 import { FOLLOW_UP_FIELD_TYPES, dropFollowUpsForOption, isChoiceGate, isFollowUpField, packFollowUps, renameGatedOption, withoutFieldAndFollowUps } from '@/lib/form-conditions';
 import ConditionalFollowUpsEditor from '@/components/forms/ConditionalFollowUpsEditor';
 import RollExcludeChecklist from '@/components/forms/RollExcludeChecklist';
+import FileFormatPicker from '@/components/forms/FileFormatPicker';
 import ResponseViewerPicker from '@/components/forms/ResponseViewerPicker';
 import FormPagesEditor from '@/components/forms/FormPagesEditor';
 import { canManageForm, getResponseViewerIds, isResponseViewersAll } from '@/lib/form-access';
@@ -948,6 +949,10 @@ export default function EditFormPage() {
                                                         <div><label className="text-xs text-gray-500">Max file size (MB)</label><input type="number" value={field.validation.maxFileSize || 10} onChange={e => updateField(field.id, { validation: { ...field.validation, maxFileSize: parseInt(e.target.value) } })} className="w-full border rounded-lg px-2 py-1 text-sm" min={1} max={50} /></div>
                                                         <div><label className="text-xs text-gray-500">Max files</label><input type="number" value={field.validation.maxFiles || 1} onChange={e => updateField(field.id, { validation: { ...field.validation, maxFiles: parseInt(e.target.value) } })} className="w-full border rounded-lg px-2 py-1 text-sm" min={1} max={10} /></div>
                                                     </div>
+                                                    <FileFormatPicker
+                                                        allowed={field.validation.allowedFileTypes}
+                                                        onChange={(allowedFileTypes) => updateField(field.id, { validation: { ...field.validation, allowedFileTypes } })}
+                                                    />
                                                 </div>
                                             )}
 

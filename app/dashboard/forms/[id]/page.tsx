@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { CheckoutCancelledError, FORM_PAYMENT_META_KEY, payForForm, type VerifiedFormPayment } from '@/lib/razorpay-checkout';
 import { createClient } from '@/lib/supabase/client';
 import { ArrowLeft, Share2, Check, Lock, AlertTriangle, Upload, ExternalLink, ShieldCheck } from 'lucide-react';
-import { EXACT_TWO_HINT, LIMITED_CHOICE_HINT, isValidRollNo, isLimitedChoiceField, isLimitedChoiceFull, limitedChoiceSeatsLabel, rollCountFromValidation, excludedRollsFromValidation, optionMaxFromValidation } from '@/lib/form-field-types';
+import { EXACT_TWO_HINT, LIMITED_CHOICE_HINT, isValidRollNo, isLimitedChoiceField, isLimitedChoiceFull, limitedChoiceSeatsLabel, rollCountFromValidation, excludedRollsFromValidation, optionMaxFromValidation, fileAcceptAttribute, fileFormatLabel, fileMatchesAllowedFormat } from '@/lib/form-field-types';
 import { isFieldAsked } from '@/lib/form-conditions';
 import SearchableRollSelect from '@/components/forms/SearchableRollSelect';
 import EmailOtpGate from '@/components/forms/EmailOtpGate';
@@ -557,6 +557,9 @@ export default function FormSubmitPage() {
           newErrors[field.id] = 'Enter a valid mobile number';
         }
       }
+      if (field.field_type === 'file' && val instanceof File && !fileMatchesAllowedFormat(val.name, field.validation)) {
+        newErrors[field.id] = `Upload a ${fileFormatLabel(field.validation)} file`;
+      }
       if (field.field_type === 'roll_no' && val != null && String(val).trim() !== '') {
         if (!isValidRollNo(val, rollCountFromValidation(field.validation), excludedRollsFromValidation(field.validation))) {
           newErrors[field.id] = `Select an available roll number between 1 and ${rollCountFromValidation(field.validation)}`;
@@ -611,6 +614,11 @@ export default function FormSubmitPage() {
         continue;
       }
       if (field.field_type === 'file' && val instanceof File) {
+        if (!fileMatchesAllowedFormat(val.name, field.validation)) {
+          toast.error(`"${field.label}" must be ${fileFormatLabel(field.validation)}`);
+          setSubmitting(false);
+          return;
+        }
         const ext = val.name.split('.').pop();
         const path = `form-uploads/${params.id}/${user?.id || 'anon'}/${Date.now()}.${ext}`;
         const { error: upErr } = await supabase.storage.from('documents').upload(path, val);
@@ -1318,18 +1326,23 @@ export default function FormSubmitPage() {
                         {answers[field.id] ? (answers[field.id] as File).name : 'Click to upload'}
                       </span>
                       <input type="file" className="hidden"
-                        accept={field.validation?.allowedFileTypes?.map(t => `.${t}`).join(',') || '.pdf,.doc,.docx,.jpg,.png'}
+                        accept={fileAcceptAttribute(field.validation)}
                         onChange={e => {
                           const file = e.target.files?.[0];
+                          e.target.value = '';
                           if (file) {
                             const maxMB = field.validation?.maxFileSize || 10;
+                            if (!fileMatchesAllowedFormat(file.name, field.validation)) {
+                              toast.error(`Upload a ${fileFormatLabel(field.validation)} file`);
+                              return;
+                            }
                             if (file.size > maxMB * 1024 * 1024) { toast.error(`File must be under ${maxMB}MB`); return; }
                             updateAnswer(field.id, file);
                           }
                         }}
                       />
                     </label>
-                    <p className="text-xs text-gray-400 mt-1.5">Max {field.validation?.maxFileSize || 10}MB{field.validation?.allowedFileTypes && ` · ${field.validation.allowedFileTypes.join(', ').toUpperCase()}`}</p>
+                    <p className="text-xs text-gray-400 mt-1.5">Max {field.validation?.maxFileSize || 10}MB · {fileFormatLabel(field.validation)}</p>
                   </div>
                 )}
 

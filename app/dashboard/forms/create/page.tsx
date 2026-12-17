@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { createClient } from '@/lib/supabase/client';
 import { ArrowLeft, Plus, X, GripVertical, Copy, Eye, Settings, ChevronDown, ChevronUp, Upload, Type, AlignLeft, List, CheckSquare, ChevronRight, Calendar, Hash, Mail, FileUp, Image as ImageIcon, Phone, Users, Lock } from 'lucide-react';
 import RollExcludeChecklist from '@/components/forms/RollExcludeChecklist';
+import FileFormatPicker from '@/components/forms/FileFormatPicker';
 import ResponseViewerPicker from '@/components/forms/ResponseViewerPicker';
 import FormPagesEditor from '@/components/forms/FormPagesEditor';
 import { defaultOptionsForFieldType, defaultValidationForFieldType, isOptionFieldType, isLimitedChoiceField, EXACT_TWO_HINT, LIMITED_CHOICE_HINT, clampRollCount, clampOptionMax, ROLL_NO_MAX_COUNT, ROLL_NO_MIN_COUNT, rollCountFromValidation, excludedRollsFromValidation, optionMaxFromValidation, persistLimitedChoiceFields } from '@/lib/form-field-types';
@@ -903,6 +904,10 @@ export default function CreateFormPage() {
                               <input type="number" value={field.validation.maxFiles || 1} onChange={e => updateField(field.id, { validation: { ...field.validation, maxFiles: parseInt(e.target.value) } })} className="w-full border rounded-lg px-2 py-1 text-sm" min={1} max={10} />
                             </div>
                           </div>
+                          <FileFormatPicker
+                            allowed={field.validation.allowedFileTypes}
+                            onChange={(allowedFileTypes) => updateField(field.id, { validation: { ...field.validation, allowedFileTypes } })}
+                          />
                         </div>
                       )}
 
