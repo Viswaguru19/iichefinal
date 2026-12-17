@@ -36,6 +36,16 @@ const FacultyApprovals = nextDynamic(() => import('@/components/dashboard/Facult
 
 export const dynamic = 'force-dynamic';
 
+const OFFICE_BEARERS_COMMITTEE_ID = '00000000-0000-0000-0000-000000000001';
+
+function membershipCommitteeName(membership: {
+  committees?: { name?: string | null } | { name?: string | null }[] | null;
+}): string {
+  const committee = membership.committees;
+  const name = Array.isArray(committee) ? committee[0]?.name : committee?.name;
+  return String(name || '').trim();
+}
+
 export default async function DashboardPage() {
   const supabase = await createClient();
 
@@ -118,11 +128,19 @@ export default async function DashboardPage() {
       .limit(6),
   ]);
 
-  const userCommittee = userCommitteeRes.data;
+  const userMemberships = userMembershipsRes.data;
+  const wingMemberships = (userMemberships || []).filter((membership: {
+    committee_id?: string;
+    committees?: { name?: string | null } | { name?: string | null }[] | null;
+  }) => {
+    if (membership.committee_id === OFFICE_BEARERS_COMMITTEE_ID) return false;
+    return Boolean(membershipCommitteeName(membership));
+  });
+  const userCommittee = userCommitteeRes.data || wingMemberships[0] || null;
+  const committeeNames = [...new Set(wingMemberships.map((membership) => membershipCommitteeName(membership)))];
   const committees = committeesRes.data;
   const executiveMembers = executiveMembersRes.data;
   const eventProposals = eventProposalsRes.data;
-  const userMemberships = userMembershipsRes.data;
   const unreadDmCount = unreadDmCountRes.count ?? 0;
   const openProposals = (openProposalsRes.data || []) as {
     id: string;
@@ -297,6 +315,7 @@ export default async function DashboardPage() {
         <AnimatedSection delay={0.05}>
           <DashboardHero
             firstName={greetingFirst}
+            welcome={committeeNames.length > 0 ? `Welcome to ${committeeNames.join(' · ')}` : 'Welcome to your dashboard'}
             actions={
               <>
                 <Link href="/dashboard/proposals" className={`relative premium-panel rounded-2xl px-3 py-2 hover:shadow-xl transition-all border h-full ${openProposals.length > 0 ? 'border-indigo-400' : 'border-transparent hover:border-indigo-200'}`}>
