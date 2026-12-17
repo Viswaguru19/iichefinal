@@ -126,6 +126,14 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
   const [noticeSubject, setNoticeSubject] = useState('');
   const [noticeDraft, setNoticeDraft] = useState('');
   const [noticeMessage, setNoticeMessage] = useState('');
+  const executiveList = title.toLowerCase().includes('3rd');
+  const [allotSubject, setAllotSubject] = useState('Allotted to {wing}');
+  const [allotDraft, setAllotDraft] = useState(
+    executiveList
+      ? 'Hello {name},\n\nYou are allotted to {wing} as an AIChE executive of the AIChE and IIChE AVVU Student Chapter.\n\nThe attached file has the details.\n\nReply to this email if you have a question.'
+      : 'Hello {name},\n\nYou are allotted to {wing} as an IIChE associate of the AIChE and IIChE AVVU Student Chapter.\n\nThe attached file has the details.\n\nReply to this email if you have a question.',
+  );
+  const [allotFile, setAllotFile] = useState<File | null>(null);
   const [message, setMessage] = useState('');
   const [callDate, setCallDate] = useState('');
   const [callTime, setCallTime] = useState('');
@@ -399,13 +407,22 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
       setAllotmentNotice('Nobody is allotted yet.');
       return;
     }
-    if (!window.confirm(`Send the congratulations mail to all ${count} allotted candidates?`)) return;
+    if (!allotSubject.trim() || !allotDraft.trim()) {
+      setAllotmentNotice('Write the subject and the draft before sending.');
+      return;
+    }
+    if (!window.confirm(`Send this allotment mail to all ${count} allotted ${executiveList ? 'executives' : 'associates'}?`)) return;
     setSendingAllotment(true);
     setAllotmentNotice('');
+    const form = new FormData();
+    form.set('all', 'true');
+    form.set('subject', allotSubject.trim());
+    form.set('draft', allotDraft.trim());
+    form.set('yearOfStudy', executiveList ? 'AIChE executive' : '2nd year');
+    if (allotFile) form.set('file', allotFile);
     const mail = await fetch('/api/hiring/allotment-mail', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ all: true }),
+      body: form,
     });
     const mailBody = await mail.json().catch(() => ({}));
     setSendingAllotment(false);
@@ -416,7 +433,7 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
     const sent = Number(mailBody.sentCount || 0);
     const missing = Array.isArray(mailBody.missing) ? mailBody.missing.length : 0;
     const failed = Array.isArray(mailBody.failed) ? mailBody.failed.length : 0;
-    const parts = [`Sent congratulations mail to ${sent} allotted candidate${sent === 1 ? '' : 's'}.`];
+    const parts = [`Sent the allotment mail to ${sent} ${executiveList ? 'executive' : 'associate'}${sent === 1 ? '' : 's'}.`];
     if (missing) parts.push(`${missing} had no email.`);
     if (failed) parts.push(`${failed} could not be sent.`);
     setAllotmentNotice(parts.join(' '));
@@ -920,6 +937,50 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
         {noticeMessage && <p className="text-sm text-gray-700">{noticeMessage}</p>}
       </div>
 
+      <div className="rounded-2xl border border-emerald-200 bg-white/90 p-4 space-y-2">
+        <h2 className="font-bold text-gray-900">
+          Allotment mail · {executiveList ? 'AIChE executives' : 'IIChE associates'}
+        </h2>
+        <p className="text-sm text-gray-600">
+          Sent only to people allotted on this list. {'{name}'} and {'{wing}'} are filled in for each person. Edit the draft, then attach a document or poster if you want it in the mail.
+        </p>
+        <label className="block text-xs text-gray-600">
+          Subject
+          <input
+            className="mt-1 w-full border rounded-lg px-3 py-2 text-sm"
+            value={allotSubject}
+            onChange={(event) => setAllotSubject(event.target.value)}
+          />
+        </label>
+        <label className="block text-xs text-gray-600">
+          Draft
+          <textarea
+            className="mt-1 w-full border rounded-lg px-3 py-2 text-sm min-h-[160px]"
+            value={allotDraft}
+            onChange={(event) => setAllotDraft(event.target.value)}
+          />
+        </label>
+        <label className="block text-xs text-gray-600">
+          Document or poster
+          <input
+            type="file"
+            accept="application/pdf,image/png,image/jpeg,image/webp"
+            className="mt-1 block w-full text-sm"
+            onChange={(event) => setAllotFile(event.target.files?.[0] || null)}
+          />
+          <span className="text-gray-400">PDF, PNG or JPG, up to 8 MB. The same file goes to everyone.</span>
+        </label>
+        <button
+          type="button"
+          disabled={sendingAllotment || applications.every((app) => !app.selected_committee_id)}
+          onClick={sendAllotmentMails}
+          className="px-3 py-2 rounded-xl bg-emerald-700 text-white text-sm font-semibold disabled:opacity-50"
+        >
+          {sendingAllotment ? 'Sending…' : `Send to allotted ${executiveList ? 'executives' : 'associates'}`}
+        </button>
+        {allotmentNotice && <p className="text-sm text-gray-700">{allotmentNotice}</p>}
+      </div>
+
       <div className="rounded-2xl border border-white/70 bg-white/90 overflow-x-auto">
         <div className="px-4 py-3 border-b space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -927,14 +988,6 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
               Ranking {wingId ? `· ${wingNickname(names[wingId] || '')} · preference ${ranks.join(', ')}` : '· all applicants'}
             </h2>
             <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                disabled={sendingAllotment || applications.every((app) => !app.selected_committee_id)}
-                onClick={sendAllotmentMails}
-                className="px-3 py-2 rounded-xl bg-emerald-700 text-white text-sm font-semibold disabled:opacity-50"
-              >
-                {sendingAllotment ? 'Sending…' : 'Send mail to all allotted candidates'}
-              </button>
               {wingId && (
                 <button type="button" className="text-sm text-teal-700" onClick={() => setWingId(null)}>
                   Show everyone
@@ -942,7 +995,6 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
               )}
             </div>
           </div>
-          {allotmentNotice && <p className="text-sm text-gray-700">{allotmentNotice}</p>}
         </div>
         <table className="w-full text-sm">
           <thead>
@@ -1336,7 +1388,7 @@ export default function SecondYearHiringBoard({ applications, committees, rubric
                 <p className="text-xs text-emerald-700 mt-2">Currently allotted to {names[draft.selected_committee_id]}.</p>
               )}
               <p className="text-xs text-gray-500 mt-2">
-                Allotting does not send mail. Use Send mail to all allotted candidates when the list is ready.
+                Allotting does not send mail. Use the allotment draft above when the list is ready.
               </p>
               <button
                 type="button"

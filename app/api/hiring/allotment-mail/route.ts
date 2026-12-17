@@ -20,9 +20,45 @@ export async function POST(request: Request) {
   const { data: allowed } = await supabase.rpc('can_access_hiring', { p_uid: user.id });
   if (allowed !== true) return NextResponse.json({ error: 'Not allowed' }, { status: 403 });
 
-  const body = await request.json().catch(() => ({}));
-  const sendAll = body?.all === true;
-  const applicationId = String(body?.applicationId || '').trim();
+  const contentType = request.headers.get('content-type') || '';
+  let sendAll = false;
+  let applicationId = '';
+  let subjectTemplate = '';
+  let draftTemplate = '';
+  let yearOfStudy = '';
+  let upload: { filename: string; content: Buffer; contentType: string } | null = null;
+
+  if (contentType.includes('multipart/form-data')) {
+    const form = await request.formData();
+    sendAll = String(form.get('all') || '') === 'true';
+    applicationId = String(form.get('applicationId') || '').trim();
+    subjectTemplate = String(form.get('subject') || '').trim();
+    draftTemplate = String(form.get('draft') || '').trim();
+    yearOfStudy = String(form.get('yearOfStudy') || '').trim();
+    const uploaded = form.get('file');
+    if (uploaded instanceof File && uploaded.size > 0) {
+      if (uploaded.size > 8 * 1024 * 1024) {
+        return NextResponse.json({ error: 'The file must be 8 MB or smaller.' }, { status: 400 });
+      }
+      const allowed = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
+      const type = uploaded.type || 'application/octet-stream';
+      if (!allowed.includes(type)) {
+        return NextResponse.json({ error: 'Attach a PDF, PNG, JPG or WEBP file.' }, { status: 400 });
+      }
+      upload = {
+        filename: uploaded.name || 'attachment',
+        content: Buffer.from(await uploaded.arrayBuffer()),
+        contentType: type,
+      };
+    }
+  } else {
+    const body = await request.json().catch(() => ({}));
+    sendAll = body?.all === true;
+    applicationId = String(body?.applicationId || '').trim();
+    subjectTemplate = String(body?.subject || '').trim();
+    draftTemplate = String(body?.draft || '').trim();
+    yearOfStudy = String(body?.yearOfStudy || '').trim();
+  }
   if (!sendAll && !applicationId) return NextResponse.json({ error: 'Choose an allotted applicant' }, { status: 400 });
 
   type AppRow = {
@@ -32,14 +68,16 @@ export async function POST(request: Request) {
     application_file?: string | null;
     resume?: string | null;
     selected_committee_id?: string | null;
+    year_of_study?: string | null;
   };
 
   let rows: AppRow[] = [];
   if (sendAll) {
     const { data: apps, error } = await supabase
       .from('hiring_applications')
-      .select('id, name, email, application_file, resume, selected_committee_id')
-      .not('selected_committee_id', 'is', null);
+      .select('id, name, email, application_file, resume, selected_committee_id, year_of_study')
+      .not('selected_committee_id', 'is', null)
+      .is('removed_at', null);
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
     rows = ((apps || []) as AppRow[]).filter((row) => row.selected_committee_id);
   } else {
@@ -49,6 +87,7 @@ export async function POST(request: Request) {
     if (!row?.selected_committee_id) return NextResponse.json({ error: 'This applicant is not allotted yet' }, { status: 400 });
     rows = [row];
   }
+  if (yearOfStudy) rows = rows.filter((row) => row.year_of_study === yearOfStudy);
   if (rows.length === 0) return NextResponse.json({ error: 'Nobody is allotted yet' }, { status: 400 });
 
   const [{ data: committees }, { data: members }, { data: bearers }] = await Promise.all([
@@ -82,18 +121,14 @@ export async function POST(request: Request) {
     .filter((person) => isCurrentOfficePost(person.executive_role))
     .map((person) => ({ name: person.name || 'Office bearer', role: officePostLabel(person.executive_role) }));
 
-  const pdf = await wingRosterPdf({ bearers: officeBearers, wings: [...byWing.values()] });
-  const typed = String(body?.email || '').trim().toLowerCase();
+  const useCustomDraft = Boolean(subjectTemplate && draftTemplate);
+  const pdf = useCustomDraft ? null : await wingRosterPdf({ bearers: officeBearers, wings: [...byWing.values()] });
   const sent: string[] = [];
   const failed: { id: string; name: string; error: string }[] = [];
   const missing: { id: string; name: string }[] = [];
 
   for (const row of rows) {
-    let email = !sendAll && isApplicationEmail(typed)
-      ? typed
-      : isApplicationEmail(row.email)
-        ? String(row.email).trim().toLowerCase()
-        : '';
+    let email = isApplicationEmail(row.email) ? String(row.email).trim().toLowerCase() : '';
     if (!email) email = (await emailFromApplicationFile(row.application_file || row.resume)) || '';
     const person = String(row.name || 'Applicant');
     if (!isApplicationEmail(email)) {
@@ -103,25 +138,36 @@ export async function POST(request: Request) {
 
     const wingName = committeeNames[row.selected_committee_id || ''] || 'your wing';
     const name = String(row.name || 'there');
-    const subject = `Congratulations — allotted to ${wingName}`;
-    const text = [
-      `Hello ${name},`,
-      '',
-      `Congratulations. You are allotted to ${wingName} and join as an IIChE Associate.`,
-      '',
-      'The attached document lists the office bearers and the members of each wing.',
-      '',
-      CHAPTER_NAME,
-    ].join('\n');
-    const html = `
-      <p>Hello ${name.replace(/&/g, '&amp;').replace(/</g, '&lt;')},</p>
-      <p>Congratulations. You are allotted to <strong>${wingName.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</strong> and join as an IIChE Associate.</p>
-      <p>The attached document lists the office bearers and the members of each wing.</p>
-      <p>${CHAPTER_NAME}</p>
-    `;
+    const fill = (template: string) =>
+      template.replace(/\{name\}/gi, name).replace(/\{wing\}/gi, wingName);
+    const roleLine =
+      row.year_of_study === 'AIChE executive'
+        ? `You are allotted to ${wingName} as an AIChE executive.`
+        : `You are allotted to ${wingName} as an IIChE associate.`;
+    const subject = useCustomDraft ? fill(subjectTemplate) : `Allotted to ${wingName}`;
+    const text = useCustomDraft
+      ? fill(draftTemplate)
+      : [
+          `Hello ${name},`,
+          '',
+          roleLine,
+          ...(upload || pdf ? ['', 'The attached file has the details.'] : []),
+          '',
+          CHAPTER_NAME,
+        ].join('\n');
+    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"></head><body style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#222;">${text
+      .split(/\n{2,}/)
+      .map((paragraph) => `<p>${paragraph.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>')}</p>`)
+      .join('')}</body></html>`;
+    const attachment = upload
+      ? [{ filename: upload.filename, content: upload.content, contentType: upload.contentType }]
+      : pdf
+        ? [{ filename: 'wing-members.pdf', content: pdf, contentType: 'application/pdf' }]
+        : undefined;
     const result = await sendEmail(email, subject, html, {
       text,
-      attachments: [{ filename: 'wing-members.pdf', content: pdf, contentType: 'application/pdf' }],
+      transactional: true,
+      attachments: attachment,
     });
     if (!result.success) {
       failed.push({ id: row.id, name: person, error: result.error || 'Could not send the congratulations mail' });

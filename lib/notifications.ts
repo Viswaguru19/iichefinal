@@ -20,6 +20,8 @@ export type SendEmailOptions = {
     contentId?: string;
   }>;
   headers?: Record<string, string>;
+  /** Transactional mail (a personal notice) should not advertise a newsletter unsubscribe header. */
+  transactional?: boolean;
 };
 
 export function isFatalEmailError(error?: string) {
@@ -109,7 +111,7 @@ async function sendEmailViaSmtp(to: string, subject: string, html: string, optio
       html,
       text: options?.text,
       headers: {
-        'List-Unsubscribe': `<mailto:${replyTo}>`,
+        ...(options?.transactional ? {} : { 'List-Unsubscribe': `<mailto:${replyTo}>` }),
         ...options?.headers,
       },
       attachments: options?.attachments?.map((file) => ({
@@ -156,7 +158,9 @@ export async function sendEmail(to: string, subject: string, html: string, optio
       })),
       headers: {
         // One-click unsubscribe needs an https URL; advertising it with only a mailto: address is invalid and hurts reputation.
-        'List-Unsubscribe': `<mailto:${process.env.RESEND_REPLY_TO || 'admin@iicheavvu.in'}>`,
+        ...(options?.transactional
+          ? {}
+          : { 'List-Unsubscribe': `<mailto:${process.env.RESEND_REPLY_TO || 'admin@iicheavvu.in'}>` }),
         ...options?.headers,
       },
     });
