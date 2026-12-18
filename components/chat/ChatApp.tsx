@@ -283,7 +283,8 @@ function ChatAppInner({ basePath = DEFAULT_BASE, chatOnly = true }: { basePath?:
       .from('direct_messages')
       .select('*')
       .or(`sender_id.eq.${userId},receiver_id.eq.${userId}`)
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .limit(1000);
 
     if (dmErr) console.error('DM load error:', dmErr);
 
@@ -405,7 +406,8 @@ function ChatAppInner({ basePath = DEFAULT_BASE, chatOnly = true }: { basePath?:
         .from('group_messages')
         .select('group_id, message, created_at, file_url, poll_data')
         .in('group_id', messageChannelIds)
-        .order('created_at', { ascending: false });
+        .order('created_at', { ascending: false })
+        .limit(2000);
       for (const row of gmRows || []) {
         const key = String((row as { group_id: string }).group_id);
         if (!latestByChannel[key]) {

@@ -956,7 +956,7 @@ export default function MeetingRoomPage() {
             setLiveSessionSaveGate(allSubmitted ? 'allowed' : 'blocked');
         };
         void refreshGate(true);
-        const t = setInterval(() => { void refreshGate(false); }, 20000);
+        const t = setInterval(() => { if (!document.hidden) void refreshGate(false); }, 20000);
         return () => {
             cancelled = true;
             clearInterval(t);
@@ -1009,7 +1009,7 @@ export default function MeetingRoomPage() {
     useEffect(() => {
         if (!meeting?.id || !canApproveRequests) return;
         void loadPendingRequests();
-        const timer = setInterval(() => { void loadPendingRequests(); }, 6000);
+        const timer = setInterval(() => { if (!document.hidden) void loadPendingRequests(); }, 6000);
         return () => clearInterval(timer);
     }, [meeting?.id, canApproveRequests, loadPendingRequests]);
 
@@ -1064,7 +1064,7 @@ export default function MeetingRoomPage() {
         };
 
         void checkApproval();
-        const timer = setInterval(() => { void checkApproval(); }, 3500);
+        const timer = setInterval(() => { if (!document.hidden) void checkApproval(); }, 3500);
         return () => {
             cancelled = true;
             clearInterval(timer);
@@ -1106,7 +1106,7 @@ export default function MeetingRoomPage() {
             }
         };
         void tick();
-        const timer = setInterval(() => { void tick(); }, 3500);
+        const timer = setInterval(() => { if (!document.hidden) void tick(); }, 3500);
         return () => {
             cancelled = true;
             clearInterval(timer);
